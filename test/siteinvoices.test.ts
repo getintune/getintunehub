@@ -1,0 +1,131 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { HUB_ROOT } from "../src/core/config.js";
+import { LiveWave, MockWave } from "../src/connectors/wave/index.js";
+import { check, createDrafts, parseHoursTab, parsePeriodLabel, parseReconTab, reconFor, sameName, setCustomer, siteInvoicesView } from "../src/workflows/siteinvoices.js";
+import { testHub } from "./helpers.js";
+
+const TODAY = "2026-11-30";
+const fixture = JSON.parse(readFileSync(path.join(HUB_ROOT, "fixtures", "git-schedule.json"), "utf8")).tabs;
+const hoursTab: string[][] = fixture["Monthly Hours by site & Invoicing"];
+const reconTab: string[][] = fixture["Sub Recon"];
+
+describe("reading the GIT Schedule sheet", () => {
+  it("reads billing period labels, working out the years", () => {
+    expect(parsePeriodLabel("Sept 26-oct 24", TODAY)).toEqual({ from: "2026-09-26", to: "2026-10-24" });
+    expect(parsePeriodLabel("Dec 27-Jan 23", "2027-01-30")).toEqual({ from: "2026-12-27", to: "2027-01-23" });
+    expect(parsePeriodLabel("June 27 – July 24", TODAY)).toEqual({ from: "2026-06-27", to: "2026-07-24" });
+    expect(parsePeriodLabel("whenever", TODAY)).toBeNull();
+  });
+
+  it("splits the invoicing tab into billing periods", () => {
+    const ps = parseHoursTab(hoursTab, TODAY);
+    expect(ps.map((p) => p.label)).toEqual(["Oct 25-Nov 21", "Sept 26-oct 24"]);
+    expect(ps[0].rows).toHaveLength(7);
+    expect(ps[0].rows[0]).toMatchObject({ site: "Meadow", hours: 4, rate: 200, amount: 800, sent: false });
+    expect(ps[0].rows[0].note).toContain("send on the 1st");
+    expect(ps[1].rows[0]).toMatchObject({ site: "Harbor P", sent: true, dateSent: "10/26" });
+  });
+
+  it("splits Sub Recon into blocks of weekly sessions with a mark per date", () => {
+    const rs = parseReconTab(reconTab, TODAY);
+    expect(rs.map((r) => r.label)).toEqual(["Nov 24", "Oct 27"]);
+    expect(rs[0].slots).toHaveLength(7);
+    expect(rs[0]).toMatchObject({ from: "2026-10-27", to: "2026-11-20" });
+    const lb = rs[0].slots.find((s) => s.site === "Harbor LB")!;
+    expect(lb.marks.map((m) => m.held)).toEqual([true, true, false, true]);
+    expect(lb.notes).toEqual(["11/10 site closed, no charge"]);
+    expect(rs[0].slots.find((s) => s.site === "Pine Valley")!.marks[3]).toEqual({ date: "2026-11-20", held: null });
+  });
+
+  it("matches the same site or person written differently", () => {
+    expect(sameName("Harbor Long Beach", "Harbor LB")).toBe(true);
+    expect(sameName("Harbor - WH", "Harbor WH ")).toBe(true);
+    expect(sameName("RL", "Rosa Lane")).toBe(true);
+    expect(sameName("Sunrisecare", "SUN")).toBe(true);
+    expect(sameName("Pine Valley (T.K.)", "t.k.")).toBe(false);
+    expect(sameName("Pine Valley (Tobin)", "tobin")).toBe(true);
+    expect(sameName("Harbor P", "Harbor WH")).toBe(false);
+    expect(sameName("Evolve WC", "Evolve Danville")).toBe(false);
+  });
+});
+
+describe("checking a billing period", () => {
+  const period = parseHoursTab(hoursTab, TODAY)[0];
+  const recon = reconFor(period, parseReconTab(reconTab, TODAY));
+  const c = check(period, recon, TODAY);
+  const row = (site: string) => c.rows.find((r) => r.site === site)!;
+
+  it("uses the Sub Recon block that covers the period", () => {
+    expect(recon?.label).toBe("Nov 24");
+  });
+
+  it("agrees where the ticked hours match", () => {
+    for (const s of ["Meadow", "Harbor P", "Harbor WH", "Harbor Long Beach", "Sunrise"]) expect(row(s).problems, s).toEqual([]);
+    expect(row("Harbor Long Beach").reconHours).toBe(4.5);
+  });
+
+  it("flags hours that differ, sessions not ticked, bad math and charged cancellations", () => {
+    expect(row("Pine Valley").reconHours).toBe(3);
+    expect(row("Pine Valley").problems.join(" ")).toMatch(/3 hours ticked, the invoicing tab 4/);
+    expect(row("Pine Valley").problems.join(" ")).toMatch(/1 past session not ticked/);
+    expect(row("Q.R.").problems.join(" ")).toMatch(/Amount isn't hours × rate \(2\.25 × 200 = 450\)/);
+    expect(row("Q.R.").problems.join(" ")).toMatch(/cancellation is charged/);
+  });
+
+  it("works out each sub's pay, leaves Marlys out, and points out charged cancellations", () => {
+    const by = Object.fromEntries(c.subs.map((s) => [s.who, s]));
+    expect(Object.keys(by).sort()).toEqual(["Dev Okafor", "Rosa Lane", "Sam Ito"]);
+    expect(by["Rosa Lane"]).toMatchObject({ sessions: 11, hours: 28.5, pay: 2565 });
+    expect(by["Dev Okafor"].pay).toBe(600);
+    expect(by["Sam Ito"].pay).toBe(393.75);
+    expect(by["Sam Ito"].notes[0]).toMatch(/late cancel, charge.*sub still gets paid/);
+    expect(c.extra).toEqual([]);
+  });
+});
+
+describe("Wave drafts", () => {
+  it("makes drafts for the chosen sites after one Yes, and never twice", async () => {
+    const { hub, approver } = testHub(true);
+    const wave = hub.wave as MockWave;
+    const made = await createDrafts(hub, "Oct 25-Nov 21", ["Harbor P", "Sunrise"], TODAY);
+    expect(made.map((m) => m.site)).toEqual(["Harbor P", "Sunrise"]);
+    expect(approver.asked).toHaveLength(1);
+    expect(approver.asked[0].action).toBe("Make 2 draft invoices in Wave for Oct 25-Nov 21?");
+    expect(approver.asked[0].details[0]).toBe("Harbor P: 12 hrs × $175.00 = $2,100.00");
+    expect(wave.drafts[0]).toMatchObject({ customerId: "c2", invoiceDate: TODAY, items: [{ productId: "p1", quantity: 12, unitPrice: 175 }] });
+    expect(await createDrafts(hub, "Oct 25-Nov 21", ["Harbor P"], TODAY)).toEqual([]);
+    expect(wave.drafts).toHaveLength(2);
+    const v = await siteInvoicesView(hub, "Oct 25-Nov 21", TODAY);
+    expect(v.created["Harbor P"].number).toBe("1001");
+  });
+
+  it("asks for a Wave customer it can't match, and remembers the one picked", async () => {
+    const { hub } = testHub(true);
+    await expect(createDrafts(hub, "Oct 25-Nov 21", ["Q.R."], TODAY)).rejects.toThrow(/Pick the Wave customer for Q\.R\./);
+    setCustomer(hub, "Q.R.", "c1");
+    const made = await createDrafts(hub, "Oct 25-Nov 21", ["Q.R."], TODAY);
+    expect(made).toHaveLength(1);
+    expect((hub.wave as MockWave).drafts[0].customerId).toBe("c1");
+  });
+
+  it("makes nothing when she says No", async () => {
+    const { hub, said } = testHub(false);
+    expect(await createDrafts(hub, "Oct 25-Nov 21", ["Harbor P"], TODAY)).toEqual([]);
+    expect((hub.wave as MockWave).drafts).toHaveLength(0);
+    expect(said).toContain("No drafts made in Wave.");
+  });
+
+  it("asks Wave for a DRAFT and explains a refusal", async () => {
+    const calls: any[] = [];
+    const fake = (async (_url: string, init: any) => {
+      calls.push({ auth: init.headers.Authorization, body: JSON.parse(init.body) });
+      return new Response(JSON.stringify({ data: { invoiceCreate: { didSucceed: false, inputErrors: [{ message: "Customer not found" }] } } }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const w = new LiveWave({ token: "t0k", businessId: "B1" }, fake);
+    await expect(w.createDraft({ customerId: "C9", invoiceDate: TODAY, items: [{ productId: "P", description: "x", quantity: 2, unitPrice: 175 }] })).rejects.toThrow(/Customer not found/);
+    expect(calls[0].auth).toBe("Bearer t0k");
+    expect(calls[0].body.variables.input).toMatchObject({ businessId: "B1", customerId: "C9", status: "DRAFT", items: [{ quantity: "2", unitPrice: "175" }] });
+  });
+});

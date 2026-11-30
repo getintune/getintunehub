@@ -6,7 +6,8 @@ import path from "node:path";
 import { google } from "googleapis";
 
 /**
- * One Google sign-in for the app: Gmail (read, label, send, drafts) and Google Calendar (read and write events).
+ * One Google sign-in for the app: Gmail (read, label, send, drafts), Google Calendar (read and write events), Google Tasks
+ * and Google Sheets (read-only).
  * The token lives in auth/google-token.json (never committed). Signing in again adds any scope the app gained since.
  */
 export const SCOPES = {
@@ -14,6 +15,8 @@ export const SCOPES = {
   gmailCompose: "https://www.googleapis.com/auth/gmail.compose",
   calendar: "https://www.googleapis.com/auth/calendar",
   tasks: "https://www.googleapis.com/auth/tasks",
+  /** Read-only: the GIT Schedule sheet (sub recon and site hours), for site invoices. */
+  sheets: "https://www.googleapis.com/auth/spreadsheets.readonly",
 };
 
 export interface GoogleOpts {
@@ -79,7 +82,7 @@ export class GoogleAuth {
       server.on("request", (req, res) => {
         const u = new URL(req.url ?? "/", redirect);
         const c = u.searchParams.get("code");
-        res.end(c ? "Gmail, Google Calendar and Google Tasks are connected to Get In Tune Hub. You can close this tab." : `Error: ${u.searchParams.get("error")}`);
+        res.end(c ? "Gmail, Google Calendar, Google Tasks and Google Sheets are connected to Get In Tune Hub. You can close this tab." : `Error: ${u.searchParams.get("error")}`);
         c ? resolve(c) : reject(new Error(u.searchParams.get("error") ?? "no code"));
       });
       console.log(`Opening Google sign-in. If it doesn't open, paste this into your browser:\n${url}\n`);

@@ -42,6 +42,18 @@ The app only **reads** marlys@ and info@. It can't send, move or delete anything
 2. Motion's settings open in your browser. Find **API** and click **Create API key**, then copy the key.
 3. Paste it into the window and press Enter. It should say **Motion is connected**. Restart the app.
 
+## 3b. Site invoices: Wave and the GIT Schedule sheet (10 minutes)
+
+The **Site invoices** tab checks your GIT Schedule sheet and makes **draft** invoices in Wave for your VA to send.
+
+1. Right-click **Connect Gmail** → **Open** and go through it again. Step 5 now also turns on **Google Sheets**,
+   and the sign-in asks to read your Google Sheets: click **Allow**.
+2. Right-click **Connect Wave** → **Open** → **Open**. Wave's developer page opens: sign in, open
+   **Manage Applications**, create an application named Get In Tune Hub, create a **Full Access Token**, copy it,
+   and paste it into the window. It should say **Wave is connected**. Restart the app.
+3. Open **Site invoices**. Pick the Wave product to bill as, and the Wave customer for any site it didn't match.
+   It remembers them.
+
 ## 4. Your Claude app (5 minutes)
 
 The **Do this in Claude** buttons open your Claude app. For Claude to read your email and calendar there:

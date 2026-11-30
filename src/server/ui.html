@@ -69,6 +69,13 @@
   .crumbs { color: var(--muted); font-size: 14px; }
   .crumbs b { color: var(--ink); font-weight: 500; }
   .topright { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 0; }
+  .sitable { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .sitable th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  .sitable td { padding: 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .sitable .n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .sitable select { max-width: 200px; }
+  .siprob { color: var(--warn); font-size: 13px; margin-top: 3px; }
+  .siok { color: var(--ok); font-size: 13px; }
   .chip { font-size: 12px; padding: 2px 9px; border-radius: 999px; background: var(--pill); color: var(--ink); white-space: nowrap; }
   .chip.off { color: var(--muted); }
   .topbtn { border: 1px solid var(--line); background: transparent; color: var(--ink); padding: 5px 11px; border-radius: 6px; cursor: pointer; font-size: 13px; }
@@ -721,6 +728,7 @@
       <button data-tab="today" class="active" title="Dashboard"><span class="ms">space_dashboard</span><span class="nm">Dashboard</span> <span class="count" id="todaycount" hidden></span></button>
       <button data-tab="brief" title="Today's brief"><span class="ms">checklist</span><span class="nm">Brief</span> <span class="count" id="briefcount" hidden></span></button>
       <button data-tab="lists" title="Your lists"><span class="ms">groups</span><span class="nm">Clients</span></button>
+      <button data-tab="invoices" title="Site invoices: checks the GIT Schedule sheet and makes Wave drafts"><span class="ms">receipt_long</span><span class="nm">Site invoices</span></button>
       <button data-tab="work" title="Work email (Outlook)"><span class="ms">inbox</span><span class="nm">Work email</span> <span class="count" id="workcount" hidden></span></button>
       <button data-tab="mail" title="Gmail"><span class="ms">mail</span><span class="nm">Gmail</span> <span class="count" id="mailcount" hidden></span></button>
       <button data-tab="people" title="Contacts"><span class="ms">contacts</span><span class="nm">Contacts</span></button>
@@ -773,6 +781,9 @@
       <div class="scroll" id="lmain"><div class="page" id="lperson"><div class="empty">Pick someone on the left, or press Add.</div></div></div>
     </div>
   </section>
+
+  <!-- SITE INVOICES: GIT Schedule sheet checked, Wave drafts -->
+  <section class="view" id="v-invoices" hidden><div class="scroll"><div class="page" id="invpage"><div class="empty">Loading…</div></div></div></section>
 
   <!-- WORK EMAIL: Outlook, read-only -->
   <section class="view" id="v-work" hidden>
@@ -956,7 +967,7 @@ $("#congrip").addEventListener("pointerdown", (e) => {
 conApply();
 
 // ============================================================= tabs
-const TAB_NAMES = { today: "Dashboard", brief: "Today's brief", lists: "Clients", work: "Work email", mail: "Gmail", people: "Contacts", cal: "Calendar", music: "Music" };
+const TAB_NAMES = { today: "Dashboard", brief: "Today's brief", lists: "Clients", invoices: "Site invoices", work: "Work email", mail: "Gmail", people: "Contacts", cal: "Calendar", music: "Music" };
 function showTab(t) {
   if (!TAB_NAMES[t]) t = "today";
   store.set("tab", t);
@@ -966,6 +977,7 @@ function showTab(t) {
   if (t === "brief") renderBrief();
   if (t === "lists") loadLists();
   if (t === "work") loadWork();
+  if (t === "invoices") loadInvoices();
   if (t === "cal") { loadCal(); renderStartSetting(); }
   if (t === "music" && !$("#sp-bar")) renderMusic();
   setCrumbs(`<b>${TAB_NAMES[t]}</b>`);
@@ -1300,6 +1312,60 @@ $("#wlist").addEventListener("click", async (e) => {
       <div style="white-space:pre-wrap;line-height:1.55">${esc(m.body || m.preview)}</div></div>`;
   $("#wclaude")?.addEventListener("click", () => handoff({ kind: "workreply", mailbox: workBox, id: m.id }));
 });
+
+// ============================================================= SITE INVOICES
+let invPeriod = store.get("invPeriod", "");
+const usd2 = (n) => "$" + Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+async function loadInvoices() {
+  const el = $("#invpage");
+  let v;
+  try { v = await api(`/api/siteinvoices?${new URLSearchParams({ period: invPeriod })}`); } catch (e) { el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  const c = v.check, w = v.wave, period = v.period;
+  const sheetNote = v.sheet.error ? `<div class="card"><h3>GIT Schedule sheet</h3><p style="margin:0">${esc(v.sheet.error)}</p></div>` : "";
+  const waveNote = !w.connected ? `<p class="small muted" style="margin:8px 0 0">Wave isn't connected yet: double-click <b>Connect Wave</b> in the app's folder. The check below still works.</p>`
+    : w.error ? `<p class="siprob">${esc(w.error)}</p>` : "";
+  const custSel = (site) => `<select data-inv-cust="${esc(site)}"><option value="">Pick the Wave customer…</option>${w.customers.map((x) => `<option value="${esc(x.id)}" ${v.customerFor[site] === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>`;
+  const rows = (c?.rows || []).map((r) => {
+    const made = v.created[r.site];
+    const ready = !made && w.connected && !w.error && r.amount > 0 && v.customerFor[r.site];
+    return `<tr>
+      <td>${ready ? `<input type="checkbox" data-inv-site="${esc(r.site)}" ${r.sent || r.problems.length ? "" : "checked"} title="${r.problems.length ? "Has a warning: check it, then tick to include" : ""}">` : ""}</td>
+      <td><b>${esc(r.site)}</b>${r.note ? `<div class="small muted">${esc(r.note)}</div>` : ""}${r.problems.map((p) => `<div class="siprob">⚠ ${esc(p)}</div>`).join("")}${!r.problems.length ? `<div class="siok">✓ Matches Sub Recon</div>` : ""}${r.notes.length ? `<div class="small muted">Recon notes: ${esc(r.notes.join(" · "))}</div>` : ""}</td>
+      <td class="n">${r.reconHours == null ? "—" : r.reconHours}</td><td class="n">${r.hours}</td><td class="n">${usd2(r.rate)}</td><td class="n"><b>${usd2(r.amount)}</b></td>
+      <td>${r.sent ? `<span class="chip">Sent ${esc(r.dateSent)}</span>` : ""} ${made ? `<a class="chip" href="${esc(made.viewUrl)}" target="_blank" rel="noopener">Wave draft #${esc(made.number)}</a>` : w.connected && !w.error ? custSel(r.site) : ""}</td></tr>`;
+  }).join("");
+  const total = (c?.rows || []).reduce((t, r) => t + r.amount, 0);
+  const subs = (c?.subs || []).map((s) => `<tr><td><b>${esc(s.who)}</b>${s.notes.map((n) => `<div class="siprob">⚠ ${esc(n)}</div>`).join("")}</td><td class="n">${s.sessions}</td><td class="n">${s.hours}</td><td class="n"><b>${usd2(s.pay)}</b></td></tr>`).join("");
+  el.innerHTML = `
+    <div class="card"><h3><span>Site invoices</span><span class="small muted">${v.sheet.kind === "mock" ? "practice sheet (made-up sites)" : "from the GIT Schedule sheet (read-only)"}</span></h3>
+      <p style="margin:0 0 10px">Checks the hours on <b>Monthly Hours by site &amp; Invoicing</b> against the sessions ticked in <b>Sub Recon</b>, works out each sub's pay, and makes <b>draft</b> invoices in Wave for your VA to review and send. Nothing is sent from here, and the sheet isn't changed.</p>
+      <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center">
+        <label>Billing period <select id="invper">${v.periods.map((p) => `<option ${p.label === period?.label ? "selected" : ""}>${esc(p.label)}</option>`).join("")}</select></label>
+        ${w.connected && !w.error ? `<label>Bill as <select id="invprod"><option value="">Pick a Wave product or service…</option>${w.products.map((x) => `<option value="${esc(x.id)}" ${w.productId === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>` : ""}
+        <button class="btn" id="invreload">Refresh from the sheet</button>
+      </div>${waveNote}
+    </div>
+    ${sheetNote}
+    ${period ? `<div class="card"><h3><span>${esc(period.label)}</span><span class="small muted">${c?.recon ? `Sub Recon: ${esc(c.recon.label)}` : "no matching Sub Recon"}</span></h3>
+      <div style="overflow-x:auto"><table class="sitable"><thead><tr><th></th><th>Site</th><th class="n">Recon hrs</th><th class="n">Invoice hrs</th><th class="n">Rate</th><th class="n">Amount</th><th>Wave</th></tr></thead>
+      <tbody>${rows}<tr><td></td><td><b>Total</b></td><td></td><td></td><td></td><td class="n"><b>${usd2(total)}</b></td><td></td></tr></tbody></table></div>
+      ${c?.extra?.length ? `<p class="siprob">⚠ In Sub Recon but not on the invoicing tab: ${esc(c.extra.map((x) => `${x.site} (${x.who}, ${x.hours} hrs)`).join(", "))}</p>` : ""}
+      ${w.connected && !w.error ? `<div class="actions" style="margin-top:12px"><button class="btn primary" id="invmake">Make Wave drafts for the ticked sites</button><span class="small muted">Sites with a ⚠ start unticked: check them first. You'll see a Yes/No card listing each one before anything is made.</span></div>` : ""}
+    </div>
+    <div class="card"><h3><span>Sub pay</span><span class="small muted">sessions ticked TRUE × hours × each sub's rate</span></h3>
+      ${subs ? `<table class="sitable"><thead><tr><th>Sub</th><th class="n">Sessions</th><th class="n">Hours</th><th class="n">Pay</th></tr></thead><tbody>${subs}</tbody></table>` : `<div class="empty">No sub sessions ticked in this period's Sub Recon.</div>`}
+      <p class="small muted" style="margin:8px 0 0">Compare with each sub's invoice before paying. Checking the invoices emailed to info@ is coming next.</p>
+    </div>` : v.sheet.error ? "" : `<div class="card"><div class="empty">No billing periods found on the invoicing tab.</div></div>`}`;
+  $("#invper")?.addEventListener("change", (e) => { invPeriod = e.target.value; store.set("invPeriod", invPeriod); loadInvoices(); });
+  $("#invreload")?.addEventListener("click", loadInvoices);
+  $("#invprod")?.addEventListener("change", async (e) => { await api("/api/siteinvoices/product", { method: "POST", body: { productId: e.target.value } }); loadInvoices(); });
+  $$("#invpage [data-inv-cust]").forEach((s) => s.addEventListener("change", async () => { await api("/api/siteinvoices/customer", { method: "POST", body: { site: s.dataset.invCust, customerId: s.value } }); loadInvoices(); }));
+  $("#invmake")?.addEventListener("click", async () => {
+    const sites = $$("#invpage [data-inv-site]").filter((x) => x.checked).map((x) => x.dataset.invSite);
+    if (!sites.length) return alert("Tick at least one site. A site needs its Wave customer picked before it can be ticked.");
+    await api("/api/siteinvoices/drafts", { method: "POST", body: { period: period.label, sites } });
+  });
+}
 
 // ============================================================= MAIL (Gmail-style)
 let genCount = 0, mailLoaded = false, mailLabel = store.get("mlabel", "INBOX"), mailCat = store.get("mcat", "primary"), mailThread = null;
@@ -2490,6 +2556,7 @@ es.onmessage = (m) => {
     if (e.what === "mail" && mailLoaded) { loadThreads(); if (mailThread) openThread(mailThread); }
     if (e.what === "lists") { if (store.get("tab", "today") === "lists") loadLists(); if (store.get("tab", "today") === "today") loadToday(); }
     if (e.what === "calendar" && store.get("tab", "today") === "today") loadToday();
+    if (e.what === "invoices" && store.get("tab", "today") === "invoices") loadInvoices();
   }
 };
 

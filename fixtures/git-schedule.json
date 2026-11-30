@@ -1,0 +1,323 @@
+{
+ "_note": "Made-up practice copy of the GIT Schedule sheet (same layout as hers). Not real sites, subs or clients.",
+ "tabs": {
+  "Sub Recon": [
+   [
+    "Nov 24",
+    "PAY",
+    "Hours",
+    "MT",
+    "Site",
+    "Session Time (in time zone in which session takes place)",
+    "Session Time (MT)"
+   ],
+   [
+    "MONDAYS",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "10/26",
+    "11/2",
+    "11/9",
+    "11/16"
+   ],
+   [],
+   [
+    "TUESDAYS",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "10/27",
+    "11/3",
+    "11/10",
+    "11/17"
+   ],
+   [
+    "",
+    "90",
+    "3",
+    "Rosa Lane",
+    "Harbor P",
+    "9:30-12:30",
+    "10:30-1:30",
+    "",
+    "TRUE",
+    "TRUE",
+    "TRUE",
+    "TRUE"
+   ],
+   [
+    "",
+    "90",
+    "1.5",
+    "Rosa Lane",
+    "Harbor LB",
+    "2:30-4:00",
+    "3:30-5:00",
+    "",
+    "TRUE",
+    "TRUE",
+    "FALSE",
+    "TRUE",
+    "",
+    "11/10 site closed, no charge"
+   ],
+   [
+    "",
+    "75",
+    "2",
+    "Dev Okafor",
+    "Sunrise",
+    "1:00-3:00",
+    "",
+    "",
+    "TRUE",
+    "TRUE",
+    "TRUE",
+    "TRUE"
+   ],
+   [],
+   [
+    "WEDNESDAYS",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "10/28",
+    "11/4",
+    "11/11",
+    "11/18"
+   ],
+   [
+    "",
+    "200",
+    "1",
+    "Marlys",
+    "Meadow",
+    "1:30-2:30",
+    "1:30-2:30",
+    "",
+    "TRUE",
+    "TRUE",
+    "TRUE",
+    "TRUE"
+   ],
+   [
+    "",
+    "75",
+    "0.75",
+    "Sam Ito",
+    "Q.R.",
+    "",
+    "",
+    "",
+    "TRUE",
+    "FALSE",
+    "TRUE",
+    "TRUE",
+    "",
+    "11/4 late cancel, charge"
+   ],
+   [],
+   [
+    "THURSDAYS",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "10/29",
+    "11/5",
+    "11/12",
+    "11/19"
+   ],
+   [
+    "",
+    "90",
+    "3",
+    "RL",
+    "Harbor - WH",
+    "9:30-12:30",
+    "10:30-1:30",
+    "",
+    "TRUE",
+    "TRUE",
+    "TRUE",
+    "TRUE"
+   ],
+   [],
+   [
+    "FRIDAYS",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "10/30",
+    "11/6",
+    "11/13",
+    "11/20"
+   ],
+   [
+    "",
+    "75",
+    "1",
+    "Sam Ito",
+    "Pine Valley",
+    "9:30-10:30",
+    "9:30-10:30",
+    "",
+    "TRUE",
+    "TRUE",
+    "TRUE",
+    ""
+   ],
+   [],
+   [],
+   [],
+   [
+    "Oct 27",
+    "PAY",
+    "Hours",
+    "MT",
+    "Site"
+   ],
+   [
+    "TUESDAYS",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "9/29",
+    "10/6",
+    "10/13",
+    "10/20"
+   ],
+   [
+    "",
+    "90",
+    "3",
+    "Rosa Lane",
+    "Harbor P",
+    "",
+    "",
+    "",
+    "TRUE",
+    "TRUE",
+    "TRUE",
+    "TRUE"
+   ]
+  ],
+  "Monthly Hours by site & Invoicing": [
+   [
+    "Site",
+    "Oct 25-Nov 21",
+    "Rate Per Hour",
+    "Amount to Invoice",
+    "Invoice Sent",
+    "Date Sent"
+   ],
+   [
+    "Meadow",
+    "4",
+    "200",
+    "800",
+    "FALSE",
+    "",
+    "send on the 1st of the month, send as a pdf"
+   ],
+   [
+    "Pine Valley",
+    "4",
+    "180",
+    "720",
+    "FALSE"
+   ],
+   [
+    "Harbor P",
+    "12",
+    "175",
+    "2100",
+    "FALSE"
+   ],
+   [
+    "Harbor WH",
+    "12",
+    "175",
+    "2100",
+    "FALSE"
+   ],
+   [
+    "Harbor Long Beach",
+    "4.5",
+    "175",
+    "787.5",
+    "FALSE"
+   ],
+   [
+    "Sunrise",
+    "8",
+    "175",
+    "1400",
+    "FALSE",
+    "",
+    "send as pdf"
+   ],
+   [
+    "Q.R.",
+    "2.25",
+    "200",
+    "400",
+    "FALSE"
+   ],
+   [
+    "",
+    "",
+    "",
+    "8307.5"
+   ],
+   [],
+   [],
+   [
+    "Site",
+    "Sept 26-oct 24",
+    "Rate Per Hour",
+    "Amount to Invoice",
+    "Invoice Sent",
+    "Date Sent"
+   ],
+   [
+    "Harbor P",
+    "12",
+    "175",
+    "2100",
+    "TRUE",
+    "10/26"
+   ],
+   [
+    "",
+    "",
+    "",
+    "2100"
+   ]
+  ]
+ }
+}

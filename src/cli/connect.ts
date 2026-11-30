@@ -85,17 +85,18 @@ export async function connectGmail() {
     setEnv({ GOOGLE_CLIENT_ID: creds.id, GOOGLE_CLIENT_SECRET: creds.secret });
   }
 
-  // Calendar and Tasks are APIs of their own: each needs one Enable click in the same Google project.
-  step(5, `Turn on the Google Calendar API and the Google Tasks API: click Enable on each page that opens (check ${app} is the project at the top).`);
+  // Calendar, Tasks and Sheets are APIs of their own: each needs one Enable click in the same Google project.
+  step(5, `Turn on the Google Calendar API, the Google Tasks API and the Google Sheets API: click Enable on each page that opens (check ${app} is the project at the top).`);
   openBrowser("https://console.cloud.google.com/apis/library/calendar-json.googleapis.com");
   openBrowser("https://console.cloud.google.com/apis/library/tasks.googleapis.com");
-  await ask("   Press Enter when both say API enabled (or Manage)... ");
+  openBrowser("https://console.cloud.google.com/apis/library/sheets.googleapis.com");
+  await ask("   Press Enter when all three say API enabled (or Manage)... ");
 
   console.log(`\n   Check ${app} is published: on the page that opens, it should say "In production". If it says "Testing", click Publish app → Confirm. (In Testing, Google signs you out every 7 days.)`);
   console.log(`   If Publish app is greyed out: click Branding on the left, fill in App name (${app}), User support email and, at the bottom, Developer contact email (your Gmail for both), leave the logo empty, and Save. Then Audience → Publish app → Confirm.`);
   openBrowser("https://console.cloud.google.com/auth/audience");
   await ask("   Press Enter when it says In production... ");
-  step(6, "Sign in to Google in the browser window that opens and click Allow (Gmail, Calendar and Tasks).");
+  step(6, "Sign in to Google in the browser window that opens and click Allow (Gmail, Calendar, Tasks, and reading your Google Sheets).");
   console.log(`   If Google says "Google hasn't verified this app": that's expected for your own app. Click Advanced → Go to ${app} → Continue.`);
   const c = loadConfig();
   const gmail = new GoogleGmail({ clientId: c.gmail.clientId, clientSecret: c.gmail.clientSecret, tokenFile: c.gmail.tokenFile, address: c.gmail.address });
@@ -187,6 +188,34 @@ export async function connectMotion() {
   setEnv({ MOTION_API_KEY: key });
   console.log(`\nMotion is connected: you have ${tasks.length} open task${tasks.length === 1 ? "" : "s"}.`);
   console.log(`Restart ${app} (close its window, open it again) to use it.`);
+}
+
+/**
+ * Wave (site invoices): an access token from Wave's developer portal, tested, then saved to .env with the business it's
+ * for. The app only ever makes DRAFT invoices in Wave, after she says Yes.
+ */
+export async function connectWave() {
+  const app = loadConfig().profile.appName;
+  console.log(`Connecting Wave to ${app}. It makes DRAFT site invoices only, after you say Yes; your VA reviews and sends them from Wave. It never sends, changes or deletes anything in Wave.`);
+  step(1, `On the page that opens, sign in with your Wave login. Open "Manage Applications", create an application named ${app}, then on its page create a Full Access Token and copy it.`);
+  console.log("   If you can't find it, take a screenshot of the page and send it to Claude.");
+  openBrowser("https://developer.waveapps.com/");
+  const token = await ask("\n2. Paste the token here and press Enter: ");
+  if (!token) throw new Error("No token; double-click Connect Wave again when you have it.");
+  const { LiveWave } = await import("../connectors/wave/index.js");
+  const all = await new LiveWave({ token, businessId: "" }).businesses();
+  if (!all.length) throw new Error("Wave accepted the token but shows no business for it.");
+  let biz = all[0];
+  if (all.length > 1) {
+    console.log("\n3. Which business are the site invoices for?");
+    all.forEach((b, i) => console.log(`   ${i + 1}. ${b.name}`));
+    biz = all[Math.max(0, Math.min(all.length - 1, Number(await ask("   Type its number and press Enter: ")) - 1))] ?? all[0];
+  }
+  const w = new LiveWave({ token, businessId: biz.id });
+  const [customers, products] = await Promise.all([w.customers(), w.products()]);
+  setEnv({ WAVE_ACCESS_TOKEN: token, WAVE_BUSINESS_ID: biz.id });
+  console.log(`\nWave is connected: ${biz.name}, ${customers.length} customer${customers.length === 1 ? "" : "s"}, ${products.length} product${products.length === 1 ? "" : "s"} or service${products.length === 1 ? "" : "s"}.`);
+  console.log(`Restart ${app} (close its window, open it again), then open Site invoices.`);
 }
 
 /** Gemini (the app's own agent, free tier): paste the key from Google AI Studio; it's tested, then saved to .env. */

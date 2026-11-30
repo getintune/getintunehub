@@ -214,6 +214,27 @@ Outlook** (the Gmail tab becomes Outlook; Gmail stays only to catch team request
         "Team in Motion" (folded) shows Kristin's and Frankie's tasks this week, read-only. Plan my day in Claude
         includes her Motion day. Google Tasks is no longer on the dashboard. In step 7: check her Motion plan
         includes API access, and the real task fields match. Later maybe: "tasks from email" into Motion.
+      - [x] **Site invoices: GIT Schedule sheet + Wave (2026-11-30, phase 1).** Her VA (Kristin reads info@) is emailed
+        the subs' invoices, checks them against the **GIT Schedule** Google Sheet she keeps, then makes the site invoices
+        in **Wave** and sends them. Facility sites are billed per billing period (e.g. "Sept 26-oct 24", about 4 weeks);
+        subs are paid per hour; a cancellation that's **charged** still bills the site and **still pays the sub** (Marlys,
+        2026-11-30; the sheet marks those FALSE with a note like "10/1 no show, charge"). New **Site invoices** tab
+        (`src/workflows/siteinvoices.ts`): reads the sheet's **Sub Recon** and **Monthly Hours by site & Invoicing** tabs
+        (`src/connectors/sheets`, read-only, `spreadsheets.readonly` added to the Google sign-in, Sheets API enabled in
+        Connect Gmail step 5; sheet id and tab names in `cfg.schedule`, HUB_SCHEDULE_*), checks each site's hours against
+        the ticked sessions (mismatch, unticked past sessions, amount ≠ hours × rate, charged-cancellation notes), works
+        out each sub's pay (Marlys's own sessions left out), and makes **DRAFT** invoices in Wave (`src/connectors/wave`,
+        GraphQL `invoiceCreate` with status DRAFT, WAVE_ACCESS_TOKEN + WAVE_BUSINESS_ID from `Connect Wave.command`)
+        after one Yes/No card. The VA reviews and sends from Wave. Site names are matched loosely (`sameName`:
+        "Clearview Long Beach" ≈ "Clearview LB", "EDC" ≈ "Edcare", "JM" ≈ "Jean Marc"); the Wave customer per site and the
+        product to bill as are picked on the page and kept in `data/site-invoices.json` (with the drafts made per period,
+        so none is made twice). Rows with a warning start unticked. **Privacy:** the sheet names some private-pay clients;
+        all of this is arithmetic on her Mac, nothing goes to Gemini, and nothing is written back to the sheet. Practice
+        sheet: `fixtures/git-schedule.json` (made up). **Phase 2 (to do):** read the subs' invoices emailed to info@
+        (Outlook, read-only) and check them against the sub pay; needs a look at real examples first (format: PDF?
+        body?). Also later: write "sent" back to the sheet, email the VA a summary as a Gmail draft. In step 7: run
+        Connect Gmail again (Sheets) and Connect Wave, and check Wave lets her account make a Full Access Token.
+        (The Patterson Spending dashboard's own Sites & subs page was hidden for this: the VA keeps the sheet.)
       - [ ] Payments (Stripe or Square) once she picks one; the PayPal-for-contractors change (HIPAA).
       - [ ] The coaching intake/stages from her Google Doc.
 - [ ] **7. On her computer.** Walk her through setup: install, `Connect Gmail` (her own Google Cloud project and

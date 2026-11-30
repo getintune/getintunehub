@@ -6,7 +6,7 @@ export type HubEvent =
   | { type: "approval"; id: string; action: string; details: string[]; text?: string }
   | { type: "approval-done"; id: string; answer: boolean }
   | { type: "task"; id: string; state: "running" | "done" | "error"; label: string; error?: string }
-  | { type: "changed"; what: "lists" | "mail" | "calendar" | "plan" | "summaries" }
+  | { type: "changed"; what: "lists" | "mail" | "calendar" | "plan" | "summaries" | "invoices" }
   | { type: "answer"; id: string; prompt: string; text: string; error?: string; drafts: { threadId?: string; subject: string; to: string[] }[]; people: { id: string; name: string; program: string }[]; contacts: string[] };
 
 /** Server-sent events to every open window. */

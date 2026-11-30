@@ -175,6 +175,28 @@ const server = http.createServer(async (req, res) => {
       }));
     }
 
+    // ---- Site invoices: the GIT Schedule sheet checked, then DRAFT invoices in Wave (after she says Yes)
+    if (p === "/api/siteinvoices" && req.method === "GET") return send(res, 200, await (await import("../workflows/siteinvoices.js")).siteInvoicesView(hub, q("period") || undefined));
+    if (p === "/api/siteinvoices/customer" && req.method === "POST") {
+      const b = await body(req);
+      (await import("../workflows/siteinvoices.js")).setCustomer(hub, String(b.site ?? ""), String(b.customerId ?? ""));
+      return send(res, 200, { ok: true });
+    }
+    if (p === "/api/siteinvoices/product" && req.method === "POST") {
+      (await import("../workflows/siteinvoices.js")).setProduct(hub, String((await body(req)).productId ?? ""));
+      return send(res, 200, { ok: true });
+    }
+    if (p === "/api/siteinvoices/drafts" && req.method === "POST") {
+      const b = await body(req);
+      const period = String(b.period ?? "");
+      const sites = Array.isArray(b.sites) ? b.sites.map(String) : [];
+      if (!period || !sites.length) return send(res, 400, { error: "Pick at least one site." });
+      return send(res, 202, task(`Wave drafts for ${period.slice(0, 40)}`, async () => {
+        await (await import("../workflows/siteinvoices.js")).createDrafts(hub, period, sites);
+        bus.emit({ type: "changed", what: "invoices" });
+      }));
+    }
+
     // ---- "Do this in Claude": the request written out for her own Claude app (no API key needed)
     if (p === "/api/handoff" && req.method === "POST") {
       const b = await body(req);

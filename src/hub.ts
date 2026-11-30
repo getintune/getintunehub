@@ -10,6 +10,8 @@ import { makeTasks, type TasksClient } from "./connectors/tasks/index.js";
 import { makeLists, type ListsClient } from "./connectors/lists/index.js";
 import { makeWorkMail, type WorkMailClient } from "./connectors/outlook/index.js";
 import { makeMotion, type MotionClient } from "./connectors/motion/index.js";
+import { makeSheets, type SheetsClient } from "./connectors/sheets/index.js";
+import { makeWave, type WaveClient } from "./connectors/wave/index.js";
 
 /** Everything a workflow or agent tool needs, in one place. Tests build one from mocks. */
 export interface Hub {
@@ -23,6 +25,10 @@ export interface Hub {
   /** Motion: her tasks (and the team's), scheduled by Motion. */
   motion: MotionClient;
   tasks: TasksClient;
+  /** Google Sheets, read-only (the GIT Schedule sheet). */
+  sheets: SheetsClient;
+  /** Wave: draft site invoices, only after she says Yes. */
+  wave: WaveClient;
   travel: TravelClient;
   /** Google Gemini, behind the app's own agent (off without GEMINI_API_KEY). */
   gemini: GeminiClient;
@@ -39,6 +45,8 @@ export function makeHub(cfg: Config = loadConfig(), approver: Approver = new Cli
     calendar: makeCalendar(cfg),
     motion: makeMotion(cfg),
     tasks: makeTasks(cfg),
+    sheets: makeSheets(cfg),
+    wave: makeWave(cfg),
     travel: makeTravel(cfg),
     gemini: makeGemini(cfg),
     approver,
@@ -57,6 +65,8 @@ export function describe(hub: Hub): string[] {
     `gmail       ${hub.gmail.kind}${hub.gmail.kind === "mock" ? `  (drafts go to ${path.join(c.stateDir, "outbox")})` : ` ${c.gmail.address}`}`,
     `calendar    ${hub.calendar.kind}${hub.calendar.kind === "google" && !hub.calendar.connected() ? "  (!) reconnect Google to add Calendar" : ""}`,
     `motion      ${hub.motion.kind === "mock" ? "practice tasks" : "connected"}`,
+    `sheets      ${hub.sheets.kind === "mock" ? "practice GIT Schedule" : hub.sheets.connected() ? "GIT Schedule (read-only)" : "(!) reconnect Google (Connect Gmail) to read the GIT Schedule sheet"}`,
+    `wave        ${hub.wave.kind === "mock" ? "practice invoices" : hub.wave.connected() ? "connected (drafts only)" : "not connected: Connect Wave"}`,
     `tasks       ${hub.tasks.kind}${hub.tasks.kind === "google" && !hub.tasks.connected() ? "  (!) reconnect Google to add Tasks" : ""}`,
   ];
 }

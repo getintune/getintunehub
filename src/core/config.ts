@@ -61,6 +61,10 @@ export interface Config {
   outlook: { driver: "mock" | "microsoft"; clientId: string; tenant: string; tokenFile: string; mailboxes: string[] };
   /** Motion (tasks and scheduling): MOTION_API_KEY from Motion → Settings → API. */
   motion: { driver: "mock" | "motion"; apiKey: string; workspaceId: string };
+  /** Wave (site invoices): WAVE_ACCESS_TOKEN from Wave's developer portal and the business it's for. */
+  wave: { driver: "mock" | "wave"; token: string; businessId: string };
+  /** The GIT Schedule Google Sheet her VA keeps: its id and the two tabs the site-invoice check reads. */
+  schedule: { sheetId: string; reconTab: string; hoursTab: string };
   spotify: { clientId: string };
   /** Drive times for calendar events: where the day's driving starts (HUB_DAY_START_ADDRESS, e.g. home). */
   travel: { start: string };
@@ -118,6 +122,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, root = HUB_ROOT
       mailboxes: e("OUTLOOK_MAILBOXES", `${profile.email},info@getintunemusictherapy.com`).split(",").map((x) => x.trim().toLowerCase()).filter(Boolean),
     },
     motion: { driver: live && e("MOTION_API_KEY") ? "motion" : "mock", apiKey: e("MOTION_API_KEY"), workspaceId: e("MOTION_WORKSPACE_ID") },
+    wave: { driver: live && e("WAVE_ACCESS_TOKEN") && e("WAVE_BUSINESS_ID") ? "wave" : "mock", token: e("WAVE_ACCESS_TOKEN"), businessId: e("WAVE_BUSINESS_ID") },
+    schedule: {
+      sheetId: e("HUB_SCHEDULE_SHEET_ID", "1zATDjHTFfFIn-bf8wYToprd9wb9fqMX2xfHnmcMTFFY"),
+      reconTab: e("HUB_SCHEDULE_RECON_TAB", "Sub Recon"),
+      hoursTab: e("HUB_SCHEDULE_HOURS_TAB", "Monthly Hours by site & Invoicing"),
+    },
     spotify: { clientId: e("SPOTIFY_CLIENT_ID") },
     travel: { start: e("HUB_DAY_START_ADDRESS") },
     stateDir,
