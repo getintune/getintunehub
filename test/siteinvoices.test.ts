@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { HUB_ROOT } from "../src/core/config.js";
 import { LiveWave, MockWave } from "../src/connectors/wave/index.js";
-import { check, createDrafts, parseHoursTab, parsePeriodLabel, parseReconTab, reconFor, sameName, setCustomer, siteInvoicesView } from "../src/workflows/siteinvoices.js";
+import { billedDates, check, createDrafts, parseHoursTab, parsePeriodLabel, parseReconTab, reconFor, sameName, setCustomer, siteInvoicesView } from "../src/workflows/siteinvoices.js";
 import { testHub } from "./helpers.js";
 
 const TODAY = "2026-11-30";
@@ -66,12 +66,13 @@ describe("checking a billing period", () => {
     expect(row("Harbor Long Beach").reconHours).toBe(4.5);
   });
 
-  it("flags hours that differ, sessions not ticked, bad math and charged cancellations", () => {
+  it("flags hours that differ, sessions not ticked and bad math; counts a dated charged cancellation as billed", () => {
     expect(row("Pine Valley").reconHours).toBe(3);
     expect(row("Pine Valley").problems.join(" ")).toMatch(/3 hours ticked, the invoicing tab 4/);
     expect(row("Pine Valley").problems.join(" ")).toMatch(/1 past session not ticked/);
-    expect(row("Q.R.").problems.join(" ")).toMatch(/Amount isn't hours × rate \(2\.25 × 200 = 450\)/);
-    expect(row("Q.R.").problems.join(" ")).toMatch(/cancellation is charged/);
+    expect(row("Q.R.").reconHours).toBe(3);
+    expect(row("Q.R.").charged).toEqual(["2026-11-04"]);
+    expect(row("Q.R.").problems).toEqual(["Amount isn't hours × rate (3 × 200 = 600)"]);
   });
 
   it("works out each sub's pay, leaves Marlys out, and points out charged cancellations", () => {
@@ -79,9 +80,17 @@ describe("checking a billing period", () => {
     expect(Object.keys(by).sort()).toEqual(["Dev Okafor", "Rosa Lane", "Sam Ito"]);
     expect(by["Rosa Lane"]).toMatchObject({ sessions: 11, hours: 28.5, pay: 2565 });
     expect(by["Dev Okafor"].pay).toBe(600);
-    expect(by["Sam Ito"].pay).toBe(393.75);
-    expect(by["Sam Ito"].notes[0]).toMatch(/late cancel, charge.*sub still gets paid/);
+    expect(by["Sam Ito"]).toMatchObject({ sessions: 7, hours: 6, pay: 450 });
+    expect(by["Sam Ito"].notes[0]).toMatch(/late cancel, charge.*counted as paid/);
     expect(c.extra).toEqual([]);
+  });
+});
+
+describe("charged cancellations (as the VA notes them)", () => {
+  it("bills a FALSE session whose note gives its date and says charge, but not 'no charge'", () => {
+    const slot = { day: "THURSDAYS", who: "Sub", site: "Client Z", pay: 75, hours: 1, notes: ["10/1 no show, charge", "10/15 cancelled, no charge"],
+      marks: [{ date: "2026-10-01", held: false }, { date: "2026-10-08", held: true }, { date: "2026-10-15", held: false }, { date: "2026-10-22", held: null }] };
+    expect(billedDates(slot)).toEqual(["2026-10-01", "2026-10-08"]);
   });
 });
 

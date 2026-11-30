@@ -172,6 +172,8 @@ export function sameName(a: string, b: string): boolean {
 
 export interface CheckedRow extends HoursRow {
   reconHours: number | null;
+  /** Cancellations marked FALSE with a dated "charge" note: billed to the site (and the sub is paid). */
+  charged: string[];
   /** Sessions with no tick at all, on dates already past. */
   unticked: number;
   notes: string[];
@@ -205,6 +207,22 @@ export function reconFor(period: HoursPeriod, recon: ReconPeriod[]): ReconPeriod
 
 const isOwner = (who: string) => /^marlys$/i.test(who.trim());
 const charged = (n: string) => /charge/i.test(n) && !/no\s*charge/i.test(n);
+/** Dates of this session named in a "charge" note ("10/1 no show, charge"). */
+export function chargedDates(s: ReconSlot): Set<string> {
+  const out = new Set<string>();
+  for (const n of s.notes.filter(charged))
+    for (const m of n.matchAll(/\b(\d{1,2})\/(\d{1,2})\b/g)) {
+      const hit = s.marks.find((k) => k.date.endsWith(`-${pad(+m[1])}-${pad(+m[2])}`));
+      if (hit && !hit.held) out.add(hit.date);
+    }
+  return out;
+}
+/** Sessions to bill (and pay the sub for): ticked TRUE, plus cancellations charged by a dated note. */
+export function billedDates(s: ReconSlot): string[] {
+  const c = chargedDates(s);
+  return s.marks.filter((m) => m.held || c.has(m.date)).map((m) => m.date);
+}
+const undatedCharge = (s: ReconSlot) => s.notes.some((n) => charged(n) && !/\b\d{1,2}\/\d{1,2}\b/.test(n));
 
 export function check(period: HoursPeriod, recon: ReconPeriod | null, today: string): Check {
   const slots = recon?.slots ?? [];
@@ -212,30 +230,31 @@ export function check(period: HoursPeriod, recon: ReconPeriod | null, today: str
   const rows = period.rows.map((h): CheckedRow => {
     const mine = slots.filter((s) => sameName(s.site, h.site));
     mine.forEach((s) => used.add(s));
-    const reconHours = recon && mine.length ? mine.reduce((t, s) => t + s.hours * s.marks.filter((m) => m.held).length, 0) : null;
-    const unticked = mine.reduce((t, s) => t + s.marks.filter((m) => m.held === null && m.date <= today).length, 0);
+    const reconHours = recon && mine.length ? round2(mine.reduce((t, s) => t + s.hours * billedDates(s).length, 0)) : null;
+    const charges = mine.flatMap((s) => [...chargedDates(s)]).sort();
+    const unticked = mine.reduce((t, s) => t + s.marks.filter((m) => m.held === null && m.date <= today && !chargedDates(s).has(m.date)).length, 0);
     const notes = mine.flatMap((s) => s.notes);
     const problems: string[] = [];
     if (Math.abs(h.hours * h.rate - h.amount) >= 0.01) problems.push(`Amount isn't hours × rate (${h.hours} × ${h.rate} = ${round2(h.hours * h.rate)})`);
     if (reconHours === null) problems.push(recon ? "Not found in Sub Recon" : "No Sub Recon for this period");
     else if (Math.abs(reconHours - h.hours) >= 0.01) problems.push(`Sub Recon has ${round2(reconHours)} hours ticked, the invoicing tab ${h.hours}`);
     if (unticked) problems.push(`${unticked} past session${unticked === 1 ? "" : "s"} not ticked TRUE or FALSE`);
-    if (notes.some(charged)) problems.push("A note says a cancellation is charged: check it's billed");
-    return { ...h, reconHours, unticked, notes, problems };
+    if (mine.some(undatedCharge)) problems.push("A note says a cancellation is charged but gives no date: check it's billed");
+    return { ...h, reconHours, charged: charges, unticked, notes, problems };
   });
-  const extra = slots.filter((s) => !used.has(s) && s.marks.some((m) => m.held)).map((s) => ({ site: s.site, who: s.who, hours: round2(s.hours * s.marks.filter((m) => m.held).length) }));
+  const extra = slots.filter((s) => !used.has(s) && billedDates(s).length).map((s) => ({ site: s.site, who: s.who, hours: round2(s.hours * billedDates(s).length) }));
   const subs: SubPay[] = [];
   for (const s of slots) {
     if (!s.who || isOwner(s.who) || !s.pay) continue;
     let p = subs.find((x) => sameName(x.who, s.who));
     if (!p) subs.push((p = { who: s.who, sessions: 0, hours: 0, pay: 0, notes: [] }));
     if (s.who.length > p.who.length) p.who = s.who;
-    const n = s.marks.filter((m) => m.held).length;
+    const n = billedDates(s).length;
     p.sessions += n;
     p.hours = round2(p.hours + n * s.hours);
     p.pay = round2(p.pay + n * s.hours * s.pay);
-    // Marlys: a cancellation that's charged still pays the sub. The sheet marks those FALSE, so point them out.
-    p.notes.push(...s.notes.filter(charged).map((n) => `${s.site}: ${n} (the sub still gets paid)`));
+    // Marlys: a cancellation that's charged still pays the sub. Dated ones are counted; say so.
+    p.notes.push(...s.notes.filter(charged).map((n) => `${s.site}: "${n}": ${/\b\d{1,2}\/\d{1,2}\b/.test(n) ? "counted as paid" : "no date, so not counted: check it"}`));
   }
   return { rows, extra, subs, recon };
 }

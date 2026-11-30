@@ -25,6 +25,14 @@ export interface WorkMessage {
   conversationId?: string;
   /** Plain-text body, only when one message is read. */
   body?: string;
+  hasAttachments?: boolean;
+}
+
+/** A PDF attached to an email: its bytes (Outlook), or its text already (practice mail). */
+export interface PdfAttachment {
+  name: string;
+  bytes?: Uint8Array;
+  text?: string[];
 }
 
 export interface WorkMailClient {
@@ -36,6 +44,10 @@ export interface WorkMailClient {
   get(mailbox: string, id: string): Promise<WorkMessage>;
   /** Everything received since `since` (ISO) in a mailbox, newest first, for the Grow and sign-up checks. */
   since(mailbox: string, since: string, max?: number): Promise<WorkMessage[]>;
+  /** Emails with attachments received between two times (ISO), any folder, newest first (for the subs' invoices). */
+  withAttachments(mailbox: string, from: string, to: string, max?: number): Promise<WorkMessage[]>;
+  /** The PDFs attached to one email. Callers only open emails from the subs, never Grow or client mail. */
+  pdfs(mailbox: string, id: string): Promise<PdfAttachment[]>;
 }
 
 export const SCOPES = ["offline_access", "User.Read", "Mail.Read", "Mail.Read.Shared", "Calendars.Read"];
@@ -127,7 +139,7 @@ export class GraphMail implements WorkMailClient {
     return j;
   }
 
-  private static SELECT = "id,subject,from,toRecipients,receivedDateTime,bodyPreview,isRead,webLink,conversationId";
+  private static SELECT = "id,subject,from,toRecipients,receivedDateTime,bodyPreview,isRead,webLink,conversationId,hasAttachments";
 
   async list(o: { mailbox: string; q?: string; max?: number }) {
     const top = Math.min(o.max ?? 40, 100);
@@ -147,6 +159,20 @@ export class GraphMail implements WorkMailClient {
     const j = await this.graph(`/users/${encodeURIComponent(mailbox)}/mailFolders/inbox/messages?$filter=${encodeURIComponent(`receivedDateTime ge ${since}`)}&$top=${Math.min(max, 100)}&$orderby=receivedDateTime desc&$select=${GraphMail.SELECT}`);
     return (j.value ?? []).map((m: any) => toMessage(mailbox, m));
   }
+
+  async withAttachments(mailbox: string, from: string, to: string, max = 100) {
+    // Graph wants the $orderby property first in $filter.
+    const f = `receivedDateTime ge ${from} and receivedDateTime le ${to} and hasAttachments eq true`;
+    const j = await this.graph(`/users/${encodeURIComponent(mailbox)}/messages?$filter=${encodeURIComponent(f)}&$top=${Math.min(max, 100)}&$orderby=receivedDateTime desc&$select=${GraphMail.SELECT}`);
+    return (j.value ?? []).map((m: any) => toMessage(mailbox, m));
+  }
+
+  async pdfs(mailbox: string, id: string) {
+    const j = await this.graph(`/users/${encodeURIComponent(mailbox)}/messages/${encodeURIComponent(id)}/attachments`);
+    return (j.value ?? [])
+      .filter((a: any) => a["@odata.type"] === "#microsoft.graph.fileAttachment" && (/pdf/i.test(a.contentType ?? "") || /\.pdf$/i.test(a.name ?? "")) && a.contentBytes && (a.size ?? 0) < 15e6)
+      .map((a: any) => ({ name: String(a.name ?? "invoice.pdf"), bytes: new Uint8Array(Buffer.from(String(a.contentBytes), "base64")) }));
+  }
 }
 
 function toMessage(mailbox: string, m: any): WorkMessage {
@@ -161,6 +187,7 @@ function toMessage(mailbox: string, m: any): WorkMessage {
     unread: m.isRead === false,
     webLink: String(m.webLink ?? ""),
     conversationId: m.conversationId,
+    hasAttachments: !!m.hasAttachments,
   };
 }
 
@@ -173,8 +200,8 @@ function toMessage(mailbox: string, m: any): WorkMessage {
  */
 export class MockWorkMail implements WorkMailClient {
   readonly kind = "mock" as const;
-  private msgs: WorkMessage[];
-  constructor(fixture: string, private boxes: string[]) {
+  private msgs: (WorkMessage & { pdf?: { name: string; lines: string[] } })[];
+  constructor(fixture: string, private boxes: string[], now = new Date()) {
     const raw: any[] = existsSync(fixture) ? JSON.parse(readFileSync(fixture, "utf8")).messages : [];
     this.msgs = raw.map((m, i) => ({
       id: m.id ?? `w${i + 1}`,
@@ -182,7 +209,10 @@ export class MockWorkMail implements WorkMailClient {
       from: m.from,
       to: m.to ?? [m.mailbox],
       subject: m.subject,
-      receivedAt: new Date(Date.now() + Number(m.hoursAgo ?? -1) * 3600e3).toISOString(),
+      // Sub invoices carry a month/day ("11/24", in the latest such year) to line up with the practice sheet's dates.
+      receivedAt: m.receivedMD ? monthDayBefore(m.receivedMD, now) : new Date(now.getTime() + Number(m.hoursAgo ?? -1) * 3600e3).toISOString(),
+      pdf: m.pdf,
+      hasAttachments: !!m.pdf,
       preview: (m.body as string).replace(/\s+/g, " ").slice(0, 255),
       body: m.body,
       unread: m.unread ?? true,
@@ -217,6 +247,21 @@ export class MockWorkMail implements WorkMailClient {
   async since(mailbox: string, since: string, max = 50) {
     return (await this.list({ mailbox, max: 500 })).filter((m) => m.receivedAt >= since).slice(0, max);
   }
+  async withAttachments(mailbox: string, from: string, to: string, max = 100) {
+    return (await this.list({ mailbox, max: 500 })).filter((m) => m.hasAttachments && m.receivedAt >= from && m.receivedAt <= to).slice(0, max);
+  }
+  async pdfs(mailbox: string, id: string) {
+    const m = this.box(mailbox).find((x) => x.id === id);
+    return m?.pdf ? [{ name: m.pdf.name, text: m.pdf.lines }] : [];
+  }
+}
+
+/** "11/24" at noon UTC in the latest year that isn't more than a month after `now`. */
+function monthDayBefore(md: string, now: Date): string {
+  const [mo, d] = md.split("/").map(Number);
+  let y = now.getUTCFullYear();
+  if (Date.UTC(y, mo - 1, d) > now.getTime() + 31 * 864e5) y--;
+  return new Date(Date.UTC(y, mo - 1, d, 12)).toISOString();
 }
 
 /** On her Mac before Connect Outlook has been run: no practice mail (it would look real), just "not connected". */
@@ -239,6 +284,12 @@ export class NotConnectedWorkMail implements WorkMailClient {
     return this.no();
   }
   async since(): Promise<WorkMessage[]> {
+    return this.no();
+  }
+  async withAttachments(): Promise<WorkMessage[]> {
+    return this.no();
+  }
+  async pdfs(): Promise<PdfAttachment[]> {
     return this.no();
   }
 }

@@ -230,9 +230,18 @@ Outlook** (the Gmail tab becomes Outlook; Gmail stays only to catch team request
         product to bill as are picked on the page and kept in `data/site-invoices.json` (with the drafts made per period,
         so none is made twice). Rows with a warning start unticked. **Privacy:** the sheet names some private-pay clients;
         all of this is arithmetic on her Mac, nothing goes to Gemini, and nothing is written back to the sheet. Practice
-        sheet: `fixtures/git-schedule.json` (made up). **Phase 2 (to do):** read the subs' invoices emailed to info@
-        (Outlook, read-only) and check them against the sub pay; needs a look at real examples first (format: PDF?
-        body?). Also later: write "sent" back to the sheet, email the VA a summary as a Gmail draft. In step 7: run
+        sheet: `fixtures/git-schedule.json` (made up). **Phase 2 (done 2026-11-30):** each sub emails a **PDF** invoice to info@. "Check the
+        subs' invoices in info@" (Site invoices → Sub pay; `src/workflows/subinvoices.ts`) lists info@ emails with
+        attachments from a week before to five weeks after the period's end (`withAttachments`, Graph $filter), opens only
+        those whose sender matches a sub in Sub Recon (`samePerson`: name, first name or email), reads the PDFs on her Mac
+        with pdf.js (`src/core/pdftext.ts`, pdfjs-dist 5.7.284, needs Node ≥ 22.13), and finds the total, hours and session
+        dates (`readInvoice`; lines with an invoice/issue/period/due date are skipped). It flags a total or hours that differ
+        from Sub Recon, dates billed but not ticked, and ticked dates missing. Only the numbers and dates read are kept
+        (`.hub/sub-invoices.json`). Built and tested on made-up PDFs only: **check it against her real subs' PDFs** (she
+        tells us what it misread; the PDFs aren't sent to Claude). **Charged cancellations:** her VA marks them FALSE with a
+        dated note ("10/1 no show, charge"), and the invoicing tab counts them (checked on her October numbers), so a FALSE
+        session with a dated "charge" note (not "no charge") counts as billed and paid (`billedDates`); an undated one is
+        flagged. Later ideas: write "sent" back to the sheet; email the VA a summary as a Gmail draft. In step 7: run
         Connect Gmail again (Sheets) and Connect Wave, and check Wave lets her account make a Full Access Token.
         (The Patterson Spending dashboard's own Sites & subs page was hidden for this: the VA keeps the sheet.)
       - [ ] Payments (Stripe or Square) once she picks one; the PayPal-for-contractors change (HIPAA).

@@ -1330,7 +1330,7 @@ async function loadInvoices() {
     const ready = !made && w.connected && !w.error && r.amount > 0 && v.customerFor[r.site];
     return `<tr>
       <td>${ready ? `<input type="checkbox" data-inv-site="${esc(r.site)}" ${r.sent || r.problems.length ? "" : "checked"} title="${r.problems.length ? "Has a warning: check it, then tick to include" : ""}">` : ""}</td>
-      <td><b>${esc(r.site)}</b>${r.note ? `<div class="small muted">${esc(r.note)}</div>` : ""}${r.problems.map((p) => `<div class="siprob">⚠ ${esc(p)}</div>`).join("")}${!r.problems.length ? `<div class="siok">✓ Matches Sub Recon</div>` : ""}${r.notes.length ? `<div class="small muted">Recon notes: ${esc(r.notes.join(" · "))}</div>` : ""}</td>
+      <td><b>${esc(r.site)}</b>${r.note ? `<div class="small muted">${esc(r.note)}</div>` : ""}${r.problems.map((p) => `<div class="siprob">⚠ ${esc(p)}</div>`).join("")}${!r.problems.length ? `<div class="siok">✓ Matches Sub Recon</div>` : ""}${r.charged?.length ? `<div class="small muted">Includes charged cancellation${r.charged.length === 1 ? "" : "s"}: ${esc(r.charged.map((d) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`).join(", "))}</div>` : ""}${r.notes.length ? `<div class="small muted">Recon notes: ${esc(r.notes.join(" · "))}</div>` : ""}</td>
       <td class="n">${r.reconHours == null ? "—" : r.reconHours}</td><td class="n">${r.hours}</td><td class="n">${usd2(r.rate)}</td><td class="n"><b>${usd2(r.amount)}</b></td>
       <td>${r.sent ? `<span class="chip">Sent ${esc(r.dateSent)}</span>` : ""} ${made ? `<a class="chip" href="${esc(made.viewUrl)}" target="_blank" rel="noopener">Wave draft #${esc(made.number)}</a>` : w.connected && !w.error ? custSel(r.site) : ""}</td></tr>`;
   }).join("");
@@ -1354,10 +1354,24 @@ async function loadInvoices() {
     </div>
     <div class="card"><h3><span>Sub pay</span><span class="small muted">sessions ticked TRUE × hours × each sub's rate</span></h3>
       ${subs ? `<table class="sitable"><thead><tr><th>Sub</th><th class="n">Sessions</th><th class="n">Hours</th><th class="n">Pay</th></tr></thead><tbody>${subs}</tbody></table>` : `<div class="empty">No sub sessions ticked in this period's Sub Recon.</div>`}
-      <p class="small muted" style="margin:8px 0 0">Compare with each sub's invoice before paying. Checking the invoices emailed to info@ is coming next.</p>
+      <div class="actions" style="margin-top:10px"><button class="btn" id="invsubs">Check the subs' invoices in info@</button><span class="small muted">Reads each sub's PDF on this computer and compares it with Sub Recon. Only emails from your subs are opened.</span></div>
+      <div id="invsubsout"></div>
     </div>` : v.sheet.error ? "" : `<div class="card"><div class="empty">No billing periods found on the invoicing tab.</div></div>`}`;
   $("#invper")?.addEventListener("change", (e) => { invPeriod = e.target.value; store.set("invPeriod", invPeriod); loadInvoices(); });
   $("#invreload")?.addEventListener("click", loadInvoices);
+  $("#invsubs")?.addEventListener("click", async (e) => {
+    const out = $("#invsubsout"); e.target.disabled = true; out.innerHTML = `<div class="small muted" style="margin-top:8px">Reading the PDFs in info@…</div>`;
+    let r; try { r = await api(`/api/siteinvoices/subs?${new URLSearchParams({ period: period.label })}`); } catch (err) { r = { error: err.message, subs: [] }; }
+    e.target.disabled = false;
+    if (r.error) { out.innerHTML = `<p class="siprob">${esc(r.error)}</p>`; return; }
+    const md = (d) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
+    out.innerHTML = `<table class="sitable" style="margin-top:10px"><thead><tr><th>Sub's invoice</th><th class="n">Sub Recon</th><th class="n">Invoice</th><th></th></tr></thead><tbody>${r.subs.map((s) => `<tr>
+      <td><b>${esc(s.who)}</b>${s.invoice ? `<div class="small muted">${esc(s.invoice.file)} · ${esc(new Date(s.invoice.receivedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" }))}${s.invoice.dates.length ? ` · ${s.invoice.dates.length} session date${s.invoice.dates.length === 1 ? "" : "s"}` : ""}</div>` : ""}
+        ${s.problems.map((p) => `<div class="siprob">⚠ ${esc(p)}</div>`).join("") || `<div class="siok">✓ Matches Sub Recon</div>`}</td>
+      <td class="n">${usd2(s.expected.pay)}<div class="small muted">${s.expected.hours} hrs</div></td>
+      <td class="n">${s.invoice?.total != null ? usd2(s.invoice.total) : "—"}${s.invoice?.hours != null ? `<div class="small muted">${s.invoice.hours} hrs</div>` : ""}</td>
+      <td>${s.invoice?.webLink ? `<a class="btn small" href="${esc(s.invoice.webLink)}" target="_blank" rel="noopener">Open in Outlook</a>` : ""}</td></tr>`).join("")}</tbody></table>`;
+  });
   $("#invprod")?.addEventListener("change", async (e) => { await api("/api/siteinvoices/product", { method: "POST", body: { productId: e.target.value } }); loadInvoices(); });
   $$("#invpage [data-inv-cust]").forEach((s) => s.addEventListener("change", async () => { await api("/api/siteinvoices/customer", { method: "POST", body: { site: s.dataset.invCust, customerId: s.value } }); loadInvoices(); }));
   $("#invmake")?.addEventListener("click", async () => {
