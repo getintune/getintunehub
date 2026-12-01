@@ -121,7 +121,7 @@ export function parseReconTab(rows: string[][], today: string): ReconPeriod[] {
   for (const r0 of rows) {
     const r = (r0 ?? []).map((c) => String(c ?? "").trim());
     if ((r[1] ?? "").toUpperCase() === "PAY") {
-      cur = { label: r[0], from: "", to: "", slots: [] };
+      cur = { label: r[0] ?? "", from: "", to: "", slots: [] };
       out.push(cur);
       day = "";
       dates = [];
@@ -143,7 +143,8 @@ export function parseReconTab(rows: string[][], today: string): ReconPeriod[] {
       if (k < dates.length && dates[k]) marks.push({ date: dates[k], held: MARK.test(c) ? /^true$/i.test(c) : null });
       else if (c && !MARK.test(c)) notes.push(c);
     });
-    cur.slots.push({ day, who: r[3], site: r[4], pay: num(r[1]), hours: num(r[2]), marks, notes });
+    // A short row (a name but no site yet) ends early: missing cells are blank, not undefined.
+    cur.slots.push({ day, who: r[3] ?? "", site: r[4] ?? "", pay: num(r[1]), hours: num(r[2]), marks, notes });
   }
   for (const p of out) {
     const all = p.slots.flatMap((s) => s.marks.map((m) => m.date)).sort();
@@ -194,15 +195,17 @@ export interface Check {
   recon: ReconPeriod | null;
 }
 
-/** The Sub Recon block covering this billing period (most of its dates inside it). */
+/**
+ * The Sub Recon block covering this billing period (most of its dates inside it). The tab has no years and keeps the
+ * newest block at the top, so an old year's block (say November 2022) can look like this November: the first match wins.
+ */
 export function reconFor(period: HoursPeriod, recon: ReconPeriod[]): ReconPeriod | null {
-  let best: ReconPeriod | null = null, score = 0;
   for (const r of recon) {
     const ds = r.slots.flatMap((s) => s.marks.map((m) => m.date));
     const inside = ds.filter((d) => d >= period.from && d <= period.to).length;
-    if (ds.length && inside / ds.length > 0.5 && inside > score) (best = r), (score = inside);
+    if (ds.length && inside / ds.length > 0.5) return r;
   }
-  return best;
+  return null;
 }
 
 const isOwner = (who: string) => /^marlys$/i.test(who.trim());

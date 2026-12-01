@@ -61,6 +61,15 @@ describe("checking a billing period", () => {
     expect(recon?.label).toBe("Nov 24");
   });
 
+  it("prefers the newest block (top of the tab) over an old year's block with the same dates, and copes with short rows", () => {
+    // Made-up: an old year's block below, with the same month/day dates and a row that has a name but no site.
+    const old = [[], ["Old Nov", "PAY", "Hours", "MT", "Site"], ["TUESDAYS", "", "", "", "", "", "", "", "10/27", "11/3", "11/10", "11/17"], ["", "90", "3", "Rosa Lane"]];
+    const all = parseReconTab([...reconTab, ...old], TODAY);
+    expect(all[all.length - 1].slots[0]).toMatchObject({ who: "Rosa Lane", site: "" });
+    expect(reconFor(period, all)?.label).toBe("Nov 24");
+    expect(() => check(period, all[all.length - 1], TODAY)).not.toThrow();
+  });
+
   it("agrees where the ticked hours match", () => {
     for (const s of ["Meadow", "Harbor P", "Harbor WH", "Harbor Long Beach", "Sunrise"]) expect(row(s).problems, s).toEqual([]);
     expect(row("Harbor Long Beach").reconHours).toBe(4.5);
