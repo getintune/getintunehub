@@ -1321,7 +1321,9 @@ async function loadInvoices() {
   let v;
   try { v = await api(`/api/siteinvoices?${new URLSearchParams({ period: invPeriod })}`); } catch (e) { el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
   const c = v.check, w = v.wave, period = v.period;
-  const sheetNote = v.sheet.error ? `<div class="card"><h3>GIT Schedule sheet</h3><p style="margin:0">${esc(v.sheet.error)}</p></div>` : "";
+  // A Google link in the message becomes a button (only Google's own console links).
+  const errLink = (v.sheet.error || "").match(/https:\/\/console\.(?:developers|cloud)\.google\.com\/[^\s"<>]+/)?.[0];
+  const sheetNote = v.sheet.error ? `<div class="card"><h3>GIT Schedule sheet</h3><p style="margin:0">${esc(errLink ? v.sheet.error.replace(errLink, "").replace(/:\s*$/, ".") : v.sheet.error)}</p>${errLink ? `<p style="margin:10px 0 0"><a class="btn primary" href="${esc(errLink)}" target="_blank" rel="noopener">Open the Google Sheets API page</a></p>` : ""}</div>` : "";
   const waveNote = !w.connected ? `<p class="small muted" style="margin:8px 0 0">Wave isn't connected yet: double-click <b>Connect Wave</b> in the app's folder. The check below still works.</p>`
     : w.error ? `<p class="siprob">${esc(w.error)}</p>` : "";
   const custSel = (site) => `<select data-inv-cust="${esc(site)}"><option value="">Pick the Wave customer…</option>${w.customers.map((x) => `<option value="${esc(x.id)}" ${v.customerFor[site] === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>`;

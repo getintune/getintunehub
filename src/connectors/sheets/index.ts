@@ -31,7 +31,15 @@ export class GoogleSheets implements SheetsClient {
       return (r.data.values ?? []).map((row) => row.map((c) => String(c ?? "")));
     } catch (e) {
       const msg = friendlyGoogleError((e as Error).message);
-      if (/has not been used|is disabled/i.test(msg)) throw new Error("Google Sheets isn't turned on for the app yet. Run Connect Gmail again: step 5 turns it on.");
+      if (/has not been used|is disabled/i.test(msg)) {
+        // Google's message names the app's own project and links to its Sheets API page: give her that exact link.
+        const link = msg.match(/https:\/\/console\.(?:developers|cloud)\.google\.com\/apis\/api\/sheets\.googleapis\.com\/overview\?project=[\w-]+/)?.[0];
+        throw new Error(
+          link
+            ? `Google Sheets isn't turned on in the app's Google project yet. Open this link (signed in as your Gmail), click Enable, wait 2 minutes, then press Refresh from the sheet: ${link}`
+            : "Google Sheets isn't turned on for the app yet. Run Connect Gmail again: step 5 turns it on (check Get In Tune Hub is the project at the top of that page).",
+        );
+      }
       if (/Unable to parse range/i.test(msg)) throw new Error(`The GIT Schedule sheet has no tab named "${tab}". If it was renamed, tell Claude the new name.`);
       throw new Error(msg);
     }

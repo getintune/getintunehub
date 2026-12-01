@@ -138,3 +138,19 @@ describe("Wave drafts", () => {
     expect(calls[0].body.variables.input).toMatchObject({ businessId: "B1", customerId: "C9", status: "DRAFT", items: [{ quantity: "2", unitPrice: "175" }] });
   });
 });
+
+describe("when Google Sheets is switched off", () => {
+  it("gives her the link to the app's own Google project", async () => {
+    const { GoogleSheets } = await import("../src/connectors/sheets/index.js");
+    const fakeAuth: any = { connected: () => true, hasScope: () => true, client: () => ({}) };
+    const s = new GoogleSheets(fakeAuth);
+    const googleapis = await import("googleapis");
+    const orig = googleapis.google.sheets;
+    (googleapis.google as any).sheets = () => ({ spreadsheets: { values: { get: async () => { throw new Error("Google Sheets API has not been used in project 123456789 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/sheets.googleapis.com/overview?project=123456789 then retry."); } } } });
+    try {
+      await expect(s.values("x", "Sub Recon")).rejects.toThrow("https://console.developers.google.com/apis/api/sheets.googleapis.com/overview?project=123456789");
+    } finally {
+      (googleapis.google as any).sheets = orig;
+    }
+  });
+});
