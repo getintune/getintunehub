@@ -111,8 +111,10 @@ describe("Wave drafts", () => {
     expect(made.map((m) => m.site)).toEqual(["Harbor P", "Sunrise"]);
     expect(approver.asked).toHaveLength(1);
     expect(approver.asked[0].action).toBe("Make 2 draft invoices in Wave for Oct 25-Nov 21?");
-    expect(approver.asked[0].details[0]).toBe("Harbor P: 12 hrs × $175.00 = $2,100.00");
-    expect(wave.drafts[0]).toMatchObject({ customerId: "c2", invoiceDate: TODAY, items: [{ productId: "p1", quantity: 12, unitPrice: 175 }] });
+    expect(approver.asked[0].details[0]).toBe("Harbor P: 12 hrs × $175.00 = $2,100.00, one line per session: 10/27/26, 11/3/26, 11/10/26, 11/17/26");
+    // One line per session date, like her VA's invoices.
+    expect(wave.drafts[0]).toMatchObject({ customerId: "c2", invoiceDate: TODAY });
+    expect(wave.drafts[0].items).toEqual(["10/27/26", "11/3/26", "11/10/26", "11/17/26"].map((d) => ({ productId: "p1", description: `${d}: 3 hrs music therapy`, quantity: 3, unitPrice: 175 })));
     expect(await createDrafts(hub, "Oct 25-Nov 21", ["Harbor P"], TODAY)).toEqual([]);
     expect(wave.drafts).toHaveLength(2);
     const v = await siteInvoicesView(hub, "Oct 25-Nov 21", TODAY);
@@ -126,6 +128,14 @@ describe("Wave drafts", () => {
     const made = await createDrafts(hub, "Oct 25-Nov 21", ["Q.R."], TODAY);
     expect(made).toHaveLength(1);
     expect((hub.wave as MockWave).drafts[0].customerId).toBe("c1");
+  });
+
+  it("falls back to one line for the period when Sub Recon's sessions don't add up to the invoiced hours", async () => {
+    const { hub, approver } = testHub(true);
+    await createDrafts(hub, "Oct 25-Nov 21", ["Pine Valley"], TODAY);
+    expect(approver.asked[0].details[0]).toMatch(/one line for the period/);
+    expect((hub.wave as MockWave).drafts[0].items).toHaveLength(1);
+    expect((hub.wave as MockWave).drafts[0].items[0].description).toBe("Music therapy: 4 hours, Oct 25-Nov 21");
   });
 
   it("makes nothing when she says No", async () => {

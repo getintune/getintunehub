@@ -179,6 +179,8 @@ export interface CheckedRow extends HoursRow {
   unticked: number;
   notes: string[];
   problems: string[];
+  /** Each session billed (ticked TRUE, or a charged cancellation), oldest first: one invoice line each. */
+  sessions: { date: string; hours: number }[];
 }
 export interface SubPay {
   who: string;
@@ -243,7 +245,8 @@ export function check(period: HoursPeriod, recon: ReconPeriod | null, today: str
     else if (Math.abs(reconHours - h.hours) >= 0.01) problems.push(`Sub Recon has ${round2(reconHours)} hours ticked, the invoicing tab ${h.hours}`);
     if (unticked) problems.push(`${unticked} past session${unticked === 1 ? "" : "s"} not ticked TRUE or FALSE`);
     if (mine.some(undatedCharge)) problems.push("A note says a cancellation is charged but gives no date: check it's billed");
-    return { ...h, reconHours, charged: charges, unticked, notes, problems };
+    const sessions = mine.flatMap((s) => billedDates(s).map((date) => ({ date, hours: s.hours }))).sort((a, b) => a.date.localeCompare(b.date));
+    return { ...h, reconHours, charged: charges, unticked, notes, problems, sessions };
   });
   const extra = slots.filter((s) => !used.has(s) && billedDates(s).length).map((s) => ({ site: s.site, who: s.who, hours: round2(s.hours * billedDates(s).length) }));
   const subs: SubPay[] = [];
@@ -373,8 +376,23 @@ export async function createDrafts(hub: Hub, label: string, sites: string[], tod
   const missing = plan.filter((x) => !x.customer).map((x) => x.r.site);
   if (missing.length) throw new Error(`Pick the Wave customer for ${missing.join(", ")} first.`);
   if (!plan.length) return [];
+  // Like her VA's invoices: one line per session date. If Sub Recon's sessions don't add up to the invoicing tab's
+  // hours, one line for the period instead (the Yes/No card says so).
+  const md = (d: string) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}/${d.slice(2, 4)}`;
+  const byDate = (r: CheckedRow) => r.sessions.length > 0 && Math.abs(r.sessions.reduce((t, x) => t + x.hours, 0) - r.hours) < 0.01;
+  const rowsOf = (r: HoursRow) => v.check?.rows.find((c) => c.site === r.site);
+  const itemsFor = (r: HoursRow) => {
+    const c = rowsOf(r);
+    return c && byDate(c)
+      ? c.sessions.map((x) => ({ productId, description: `${md(x.date)}: ${x.hours} hr${x.hours === 1 ? "" : "s"} music therapy`, quantity: x.hours, unitPrice: r.rate }))
+      : [{ productId, description: `Music therapy: ${r.hours} hours, ${label}`, quantity: r.hours, unitPrice: r.rate }];
+  };
   const money = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  const lines = plan.map(({ r, customer }) => `${customer!.name}: ${r.hours} hrs × ${money(r.rate)} = ${money(r.hours * r.rate)}${r.amount !== round2(r.hours * r.rate) ? ` (sheet says ${money(r.amount)})` : ""}`);
+  const lines = plan.map(({ r, customer }) => {
+    const c = rowsOf(r);
+    const how = c && byDate(c) ? `, one line per session: ${c.sessions.map((x) => md(x.date)).join(", ")}` : `, one line for the period (Sub Recon's sessions don't add up to ${r.hours} hrs)`;
+    return `${customer!.name}: ${r.hours} hrs × ${money(r.rate)} = ${money(r.hours * r.rate)}${r.amount !== round2(r.hours * r.rate) ? ` (sheet says ${money(r.amount)})` : ""}${how}`;
+  });
   const ok = await hub.approver.confirm(`Make ${plan.length} draft invoice${plan.length === 1 ? "" : "s"} in Wave for ${label}?`, [
     ...lines,
     "",
@@ -392,7 +410,7 @@ export async function createDrafts(hub: Hub, label: string, sites: string[], tod
         customerId: customer!.id,
         invoiceDate: today,
         memo: `Music therapy, ${label}`,
-        items: [{ productId, description: `Music therapy: ${r.hours} hours, ${label}`, quantity: r.hours, unitPrice: r.rate }],
+        items: itemsFor(r),
       });
       (saved.created[label] ??= {})[r.site] = { id: inv.id, number: inv.number, viewUrl: inv.viewUrl, at: new Date().toISOString() };
       save(hub, saved);
