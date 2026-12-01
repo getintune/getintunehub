@@ -92,10 +92,10 @@ export async function connectGmail() {
   openBrowser("https://console.cloud.google.com/apis/library/sheets.googleapis.com");
   await ask("   Press Enter when all three say API enabled (or Manage)... ");
 
-  console.log(`\n   Check ${app} is published: on the page that opens, it should say "In production". If it says "Testing", click Publish app → Confirm. (In Testing, Google signs you out every 7 days.)`);
-  console.log(`   If Publish app is greyed out: click Branding on the left, fill in App name (${app}), User support email and, at the bottom, Developer contact email (your Gmail for both), leave the logo empty, and Save. Then Audience → Publish app → Confirm.`);
+  console.log(`\n   Optional: publish ${app} so Google doesn't sign you out every 7 days. On the page that opens, if it says "Testing" and Publish app is clickable, click Publish app → Confirm.`);
+  console.log(`   If Publish app is greyed out, skip it for now: Google wants a home page and privacy policy link (Branding page) first. Everything still works; you'll just sign in again once a week.`);
   openBrowser("https://console.cloud.google.com/auth/audience");
-  await ask("   Press Enter when it says In production... ");
+  await ask("   Press Enter to go on to signing in... ");
   step(6, "Sign in to Google in the browser window that opens and click Allow (Gmail, Calendar, Tasks, and reading your Google Sheets).");
   console.log(`   If Google says "Google hasn't verified this app": that's expected for your own app. Click Advanced → Go to ${app} → Continue.`);
   const c = loadConfig();

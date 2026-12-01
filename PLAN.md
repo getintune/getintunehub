@@ -278,3 +278,4 @@ Outlook** (the Gmail tab becomes Outlook; Gmail stays only to catch team request
   Today and Plan my day; people stay on the list; a workshop with a new name shows up again).
 - 2026-11-16: Gmail showed "invalid_grant": her Google project was in Testing, which signs out every 7 days. Connect Gmail now has her publish it (Audience → Publish app) and the app explains an expired Google sign-in in plain words.
 - 2026-11-17: the Brief page showed yesterday's brief as today's. Now each day starts with "No brief yet today" and the earlier one is folded below; the 7 AM line shows only when the morning brief is on.
+- 2026-11-30: Publish app stays greyed out ("complete your configuration on the Branding page") even with name and emails filled in; Google seems to want a home page + privacy policy link. Connect Gmail now treats publishing as optional so it never blocks the sign-in. (Merged into main 2026-12-01 from the other session's branch, which was never merged.)
