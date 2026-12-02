@@ -176,7 +176,10 @@ const server = http.createServer(async (req, res) => {
     }
 
     // ---- Site invoices: the GIT Schedule sheet checked, then DRAFT invoices in Wave (after she says Yes)
-    if (p === "/api/siteinvoices" && req.method === "GET") return send(res, 200, await (await import("../workflows/siteinvoices.js")).siteInvoicesView(hub, q("period") || undefined));
+    if (p === "/api/siteinvoices" && req.method === "GET") {
+      if (q("fresh")) hub.wave.refresh?.();
+      return send(res, 200, await (await import("../workflows/siteinvoices.js")).siteInvoicesView(hub, q("period") || undefined));
+    }
     if (p === "/api/siteinvoices/subs" && req.method === "GET") {
       try {
         return send(res, 200, await (await import("../workflows/subinvoices.js")).checkSubInvoices(hub, q("period") || undefined));

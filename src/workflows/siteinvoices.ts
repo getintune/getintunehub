@@ -346,6 +346,9 @@ export async function siteInvoicesView(hub: Hub, label?: string, today = todayIn
   if (hub.wave.connected()) {
     try {
       [view.wave.customers, view.wave.products] = await Promise.all([hub.wave.customers(), hub.wave.products()]);
+      // Named items (like "Music therapy groups") first, A to Z; the VA's old date items ("11/3/26") after them.
+      const dated = (n: string) => /^\s*\d{1,2}\/\d{1,2}/.test(n);
+      view.wave.products = [...view.wave.products].sort((a, b) => Number(dated(a.name)) - Number(dated(b.name)) || a.name.localeCompare(b.name, "en", { numeric: true }));
       if (!view.wave.productId && view.wave.products.length === 1) view.wave.productId = view.wave.products[0].id;
       for (const r of view.period?.rows ?? []) {
         const c = customerOf(r.site, view.wave.customers, saved);

@@ -158,6 +158,26 @@ describe("Wave drafts", () => {
   });
 });
 
+describe("Wave items for Bill as", () => {
+  it("lists named items first and the old date items after them", async () => {
+    const { hub } = testHub(true);
+    (hub as any).wave = new MockWave(undefined, [{ id: "d1", name: "11/8/26" }, { id: "d2", name: "10/27/26" }, { id: "g", name: "Music therapy groups" }]);
+    const v = await siteInvoicesView(hub, "Oct 25-Nov 21", TODAY);
+    expect(v.wave.products.map((x) => x.name)).toEqual(["Music therapy groups", "10/27/26", "11/8/26"]);
+  });
+
+  it("Refresh gets an item just made in Wave, instead of the remembered list", async () => {
+    let names = ["11/8/26"];
+    const fake = (async () => ({ ok: true, json: async () => ({ data: { business: { products: { pageInfo: { totalPages: 1 }, edges: names.map((n, i) => ({ node: { id: String(i), name: n, isArchived: false, isSold: true } })) } } } }) })) as any;
+    const w = new LiveWave({ token: "t", businessId: "B" }, fake);
+    expect((await w.products()).map((p) => p.name)).toEqual(["11/8/26"]);
+    names = ["11/8/26", "Music therapy groups"];
+    expect(await w.products()).toHaveLength(1);
+    w.refresh();
+    expect((await w.products()).map((p) => p.name)).toEqual(["11/8/26", "Music therapy groups"]);
+  });
+});
+
 describe("when Google Sheets is switched off", () => {
   it("gives her the link to the app's own Google project", async () => {
     const { GoogleSheets } = await import("../src/connectors/sheets/index.js");

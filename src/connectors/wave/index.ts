@@ -44,6 +44,8 @@ export interface WaveClient {
   products(): Promise<WaveProduct[]>;
   /** Creates a DRAFT invoice. Callers ask her first. */
   createDraft(inv: NewWaveInvoice): Promise<WaveInvoice>;
+  /** Forget remembered customers and items, so the next read gets ones just made in Wave. */
+  refresh?(): void;
 }
 
 const API = "https://gql.waveapps.com/graphql/public";
@@ -68,6 +70,10 @@ export class LiveWave implements WaveClient {
       throw new Error("Wave didn't accept the access token. Double-click Connect Wave and make a new one.");
     if (!r.ok || j.errors?.length) throw new Error(`Wave: ${j.errors?.[0]?.message ?? r.statusText}`);
     return j.data;
+  }
+
+  refresh() {
+    this.cache = { at: 0 };
   }
 
   private fresh() {

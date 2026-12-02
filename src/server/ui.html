@@ -1316,10 +1316,10 @@ $("#wlist").addEventListener("click", async (e) => {
 // ============================================================= SITE INVOICES
 let invPeriod = store.get("invPeriod", "");
 const usd2 = (n) => "$" + Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-async function loadInvoices() {
+async function loadInvoices(fresh) {
   const el = $("#invpage");
   let v;
-  try { v = await api(`/api/siteinvoices?${new URLSearchParams({ period: invPeriod })}`); } catch (e) { el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  try { v = await api(`/api/siteinvoices?${new URLSearchParams({ period: invPeriod, ...(fresh === true ? { fresh: "1" } : {}) })}`); } catch (e) { el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
   const c = v.check, w = v.wave, period = v.period;
   // A Google link in the message becomes a button (only Google's own console links).
   const errLink = (v.sheet.error || "").match(/https:\/\/console\.(?:developers|cloud)\.google\.com\/[^\s"<>]+/)?.[0];
@@ -1343,7 +1343,7 @@ async function loadInvoices() {
       <p style="margin:0 0 10px">Checks the hours on <b>Monthly Hours by site &amp; Invoicing</b> against the sessions ticked in <b>Sub Recon</b>, works out each sub's pay, and makes <b>draft</b> invoices in Wave for your VA to review and send. Nothing is sent from here, and the sheet isn't changed.</p>
       <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center">
         <label>Billing period <select id="invper">${v.periods.map((p) => `<option ${p.label === period?.label ? "selected" : ""}>${esc(p.label)}</option>`).join("")}</select></label>
-        ${w.connected && !w.error ? `<label>Bill as <select id="invprod"><option value="">Pick a Wave product or service…</option>${w.products.map((x) => `<option value="${esc(x.id)}" ${w.productId === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>` : ""}
+        ${w.connected && !w.error ? `<label>Bill as <select id="invprod"><option value="">Pick a Wave product or service…</option>${w.products.map((x) => `<option value="${esc(x.id)}" ${w.productId === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select><span class="muted small">Don't see an item you just made? In Wave it needs <b>Sell this</b> ticked. Then click Refresh from the sheet.</span></label>` : ""}
         <button class="btn" id="invreload">Refresh from the sheet</button>
       </div>${waveNote}
     </div>
@@ -1360,7 +1360,7 @@ async function loadInvoices() {
       <div id="invsubsout"></div>
     </div>` : v.sheet.error ? "" : `<div class="card"><div class="empty">No billing periods found on the invoicing tab.</div></div>`}`;
   $("#invper")?.addEventListener("change", (e) => { invPeriod = e.target.value; store.set("invPeriod", invPeriod); loadInvoices(); });
-  $("#invreload")?.addEventListener("click", loadInvoices);
+  $("#invreload")?.addEventListener("click", () => loadInvoices(true));
   $("#invsubs")?.addEventListener("click", async (e) => {
     const out = $("#invsubsout"); e.target.disabled = true; out.innerHTML = `<div class="small muted" style="margin-top:8px">Reading the PDFs in info@…</div>`;
     let r; try { r = await api(`/api/siteinvoices/subs?${new URLSearchParams({ period: period.label })}`); } catch (err) { r = { error: err.message, subs: [] }; }
