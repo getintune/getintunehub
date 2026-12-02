@@ -1096,6 +1096,7 @@ async function loadToday() {
           ${d.motionError ? `<p class="small" style="${/isn't connected yet/.test(d.motionError) ? "" : "color:var(--bad);"}margin:0">${esc(d.motionError)}</p>` : d.motion ? `${d.motion.scheduled.map((t) => `<div class="row" style="gap:8px;padding:3px 0"><b class="small" style="min-width:58px">${hm(t.scheduledStart)}</b><span style="flex:1;min-width:0">${esc(t.name)}</span><span class="small muted">${t.duration ? t.duration + " min" : ""}</span></div>`).join("") || `<p class="small muted" style="margin:0">Nothing scheduled in Motion today.</p>`}${d.motion.overdue.map((t) => `<div class="row" style="gap:8px;padding:3px 0"><b class="small" style="min-width:58px;color:var(--bad)">overdue</b><span style="flex:1;min-width:0">${esc(t.name)}</span></div>`).join("")}` : ""}
           <form class="row" id="motionadd" style="margin-top:8px;gap:6px"><input type="text" id="motionname" placeholder="Add a task to Motion…" style="flex:1"><input type="date" id="motiondue" style="width:auto" title="Deadline (optional)"><button class="btn small">Add</button></form>
         </div>
+        <div class="card" id="routinecard"></div>
         <div class="card" id="answercard"></div>
         <div class="card" id="ideascard"></div>
         <div class="card"><h3>Your lists</h3>
@@ -1111,7 +1112,7 @@ async function loadToday() {
   $("#plan")?.addEventListener("click", startPlan);
   dashSignups = d.signups;
   renderBrief();
-  loadFive(); loadIdeas(); loadAnswer();
+  loadFive(); loadIdeas(); loadAnswer(); loadRoutines();
 }
 let dashSignups = [];
 const CHAT_URL = "https://mail.google.com/chat/u/0/";
@@ -2734,6 +2735,32 @@ async function renderWeek() {
   $("#weekplan")?.addEventListener("click", async () => { try { await api("/api/week", { method: "POST" }); } catch (e) { log(e.message, "t-err"); } renderWeek(); });
 }
 document.addEventListener("click", (e) => { if (e.target.closest("[data-week-claude]")) { e.preventDefault(); handoff({ kind: "week" }); } });
+
+// ---- Routines (every N days): when one is due, Add to Motion gives Motion that day as the deadline
+async function loadRoutines() {
+  const box = $("#routinecard"); if (!box) return;
+  let r; try { r = await api("/api/routines"); } catch (e) { box.innerHTML = `<h3>Routines</h3><p class="small" style="color:var(--bad)">${esc(e.message)}</p>`; return; }
+  const dayName = (d) => new Date(`${d}T12:00:00`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+  const mins = (m) => (m % 60 ? `${m} min` : `${m / 60} hour${m === 60 ? "" : "s"}`);
+  box.innerHTML = `<h3><span>Routines</span><span class="small muted">Motion finds the time</span></h3>
+    ${r.routines.map((x) => `<div class="five-row idea"><span class="t"><b>${esc(x.name)}</b> <span class="small muted">· every ${x.everyDays} day${x.everyDays === 1 ? "" : "s"} · ${mins(x.minutes)} · ${x.due ? `<span style="color:var(--bad)">due today</span>` : `next ${esc(dayName(x.next))}`}</span></span>
+      ${x.due ? `${r.motion ? `<button class="btn small primary" data-routine="motion" data-id="${esc(x.id)}">Add to Motion</button>` : ""}<button class="btn small" data-routine="done" data-id="${esc(x.id)}" title="Already did it today">Done</button>` : ""}<button class="linkbtn" data-routine="remove" data-id="${esc(x.id)}" data-name="${esc(x.name)}" title="Remove">✕</button></div>`).join("") || `<p class="small muted" style="margin:0">No routines yet.</p>`}
+    <form class="row" id="routineform" style="gap:6px;margin-top:10px;flex-wrap:wrap"><input type="text" id="rname" placeholder="New routine, e.g. Wash hair" style="flex:1;min-width:140px" maxlength="100"><span class="small">every</span><input type="number" id="rdays" value="5" min="1" max="365" style="width:56px"><span class="small">days,</span><input type="number" id="rmins" value="60" min="5" max="600" step="5" style="width:64px"><span class="small">min</span><button class="btn small">Add</button></form>`;
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-routine]"); if (!b) return;
+  if (b.dataset.routine === "remove" && !confirm(`Remove ${b.dataset.name}?`)) return;
+  try {
+    await api("/api/routines", { method: "POST", body: { action: b.dataset.routine, id: b.dataset.id } });
+    if (b.dataset.routine === "motion") log("Check the Yes/No card to add it to Motion.");
+  } catch (err) { log(err.message, "t-err"); }
+  loadRoutines();
+});
+document.addEventListener("submit", async (e) => {
+  if (e.target.id !== "routineform") return; e.preventDefault();
+  try { await api("/api/routines", { method: "POST", body: { action: "add", name: $("#rname").value, everyDays: Number($("#rdays").value), minutes: Number($("#rmins").value) } }); } catch (err) { log(err.message, "t-err"); }
+  loadRoutines();
+});
 </script>
 </body>
 </html>

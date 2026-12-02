@@ -410,6 +410,32 @@ ${String(b.text ?? "").slice(0, 6000)}`)}` });
         return send(res, 400, { error: (e as Error).message });
       }
     }
+    // ---- routines (e.g. wash hair every 5 days): due ones go to Motion after she says Yes
+    if (p === "/api/routines" && req.method === "GET") return send(res, 200, { routines: (await import("../workflows/routines.js")).routineViews(hub), motion: hub.motion.connected() });
+    if (p === "/api/routines" && req.method === "POST") {
+      const b = await body(req);
+      const r = await import("../workflows/routines.js");
+      const id = String(b.id ?? "");
+      try {
+        if (b.action === "add") return send(res, 200, { routines: r.addRoutine(hub, String(b.name ?? ""), Number(b.everyDays), Number(b.minutes)) });
+        if (b.action === "remove") return send(res, 200, { routines: r.removeRoutine(hub, id) });
+        if (b.action === "done") return send(res, 200, { routines: r.markRoutine(hub, id) });
+        if (b.action === "motion") {
+          const it = r.routineViews(hub).find((x) => x.id === id);
+          if (!it) return send(res, 404, { error: "That routine isn't there any more." });
+          return send(res, 202, task(`Add to Motion: ${it.name}`, async () => {
+            const t = await (await import("../workflows/motion.js")).addToMotion(hub, { name: it.name, dueDate: r.ymd(new Date()), duration: it.minutes });
+            if (!t) return hub.say(`Not added: ${it.name}.`);
+            r.markRoutine(hub, id);
+            hub.say(`Added "${t.name}" to Motion for today. Motion will find the time. Next one in ${it.everyDays} days.`);
+            bus.emit({ type: "changed", what: "calendar" });
+          }));
+        }
+        return send(res, 400, { error: "Unknown action." });
+      } catch (e) {
+        return send(res, 400, { error: (e as Error).message });
+      }
+    }
     if (p === "/api/tilecount" && req.method === "POST") {
       const b = await body(req);
       try {
