@@ -67,6 +67,30 @@ export interface ListCount {
   total: number;
   open: number;
   byStage: { stage: string; count: number }[];
+  /** The number she typed for the Dashboard (when she doesn't keep the people on this list in the app). */
+  manual?: number;
+}
+
+/**
+ * Numbers she types herself for the Dashboard boxes (2026-12-02: her therapy clients live in Grow, so she types "8"
+ * rather than adding them). Cleared, the box counts the list again.
+ */
+const countsFile = (hub: Hub) => path.join(hub.cfg.stateDir, "tile-counts.json");
+export function tileCounts(hub: Hub): Record<string, number> {
+  try {
+    return existsSync(countsFile(hub)) ? JSON.parse(readFileSync(countsFile(hub), "utf8")) : {};
+  } catch {
+    return {};
+  }
+}
+export function setTileCount(hub: Hub, program: string, count: number | null) {
+  if (!hub.lists.programs().some((p) => p.id === program)) throw new Error("That isn't one of your lists.");
+  if (count !== null && !(Number.isInteger(count) && count >= 0 && count <= 9999)) throw new Error("Type a whole number, like 8.");
+  const c = tileCounts(hub);
+  if (count === null) delete c[program];
+  else c[program] = count;
+  mkdirSync(hub.cfg.stateDir, { recursive: true });
+  writeFileSync(countsFile(hub), JSON.stringify(c));
 }
 
 export interface WorkshopCount {
@@ -100,9 +124,10 @@ export function setWorkshopOver(hub: Hub, event: string, over = true) {
 
 export function listCounts(hub: Hub, now = new Date()): { lists: ListCount[]; workshops: WorkshopCount[]; pastWorkshops: string[] } {
   const all = hub.lists.list();
+  const manual = tileCounts(hub);
   const lists = hub.lists.programs().map((p) => {
     const es = all.filter((e) => e.program === p.id);
-    return { id: p.id, name: p.name, word: p.word, total: es.length, open: es.filter((e) => !p.done.includes(e.stage)).length, byStage: p.stages.map((stage) => ({ stage, count: es.filter((e) => e.stage === stage).length })) };
+    return { id: p.id, name: p.name, word: p.word, total: es.length, open: es.filter((e) => !p.done.includes(e.stage)).length, byStage: p.stages.map((stage) => ({ stage, count: es.filter((e) => e.stage === stage).length })), ...(p.id in manual ? { manual: manual[p.id] } : {}) };
   });
   const byEvent = new Map<string, Entry[]>();
   for (const e of all.filter((x) => x.program === "workshop")) {

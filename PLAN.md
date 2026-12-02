@@ -297,3 +297,4 @@ Outlook** (the Gmail tab becomes Outlook; Gmail stays only to catch team request
   Plan my week on the Brief page, or Sundays 6 PM when "Week ahead on Sundays" is on; off to start). Not wanted:
   bills (they're in Hunter's Patterson Spending dashboard), content board, Instagram, Pinterest, goals, offers/links,
   brand world (not picked yet).
+- 2026-12-02: Dashboard boxes for her lists have a ✎ to type the number herself (therapy clients live in Grow): she set therapy 8, supervision 4 (`tile-counts.json` on her Mac; empty = count the list).

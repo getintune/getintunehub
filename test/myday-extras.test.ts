@@ -96,3 +96,19 @@ describe("Week ahead", () => {
     }
   });
 });
+
+describe("Dashboard numbers she types", () => {
+  it("shows her number for a list until she clears it", async () => {
+    const { listCounts, setTileCount } = await import("../src/workflows/needs.js");
+    const hub = hubIn();
+    setTileCount(hub, "therapy", 8);
+    setTileCount(hub, "supervision", 4);
+    const l = listCounts(hub).lists;
+    expect(l.find((x) => x.id === "therapy")?.manual).toBe(8);
+    expect(l.find((x) => x.id === "supervision")?.manual).toBe(4);
+    setTileCount(hub, "therapy", null);
+    expect(listCounts(hub).lists.find((x) => x.id === "therapy")?.manual).toBeUndefined();
+    expect(() => setTileCount(hub, "therapy", 2.5)).toThrow(/whole number/);
+    expect(() => setTileCount(hub, "nope", 1)).toThrow(/isn't one of your lists/);
+  });
+});
