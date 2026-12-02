@@ -40,7 +40,8 @@ const addDays = (day: string, n: number) => {
 export const STARTERS: Routine[] = [
   { id: "hair", name: "Wash hair", everyDays: 5, minutes: 60 },
   { id: "fullscript", name: "Check Fullscript order (skip if not needed)", everyDays: 28, minutes: 10, link: "https://fullscript.com/login" },
-  { id: "clearwater", name: "Check Clear Water delivery (skip if not needed)", everyDays: 28, minutes: 10 },
+  // Clean Simple Eats' Clear Protein Water (she sent a photo of the can, 2026-12-03).
+  { id: "clearwater", name: "Check Clean Simple Eats protein water order (skip if not needed)", everyDays: 28, minutes: 10, link: "https://cleansimpleeats.com/account" },
 ];
 interface Stored {
   routines: Routine[];
@@ -59,6 +60,12 @@ function load(hub: Hub): Stored {
     /* start over */
   }
   for (const st of STARTERS) if (!s.routines.some((r) => r.id === st.id) && !s.removed.includes(st.id)) s.routines.push({ ...st });
+  // Starters saved before their name or link was known get them now (she can still change how often).
+  for (const r of s.routines) {
+    const st = STARTERS.find((x) => x.id === r.id);
+    if (st && r.id === "clearwater" && r.name === "Check Clear Water delivery (skip if not needed)") r.name = st.name;
+    if (st && st.link && !r.link) r.link = st.link;
+  }
   return s;
 }
 export function readRoutines(hub: Hub): Routine[] {
