@@ -16,6 +16,8 @@ export interface Routine {
   minutes: number;
   /** YYYY-MM-DD she last did it or handed it to Motion. */
   last?: string;
+  /** A page to open for it (e.g. where to skip a subscription order). */
+  link?: string;
 }
 export interface RoutineView extends Routine {
   /** YYYY-MM-DD it's next due. */
@@ -31,17 +33,40 @@ const addDays = (day: string, n: number) => {
   return d.toISOString().slice(0, 10);
 };
 
-export function readRoutines(hub: Hub): Routine[] {
-  try {
-    if (existsSync(file(hub))) return JSON.parse(readFileSync(file(hub), "utf8"));
-  } catch {
-    /* fall through */
-  }
-  return [{ id: "hair", name: "Wash hair", everyDays: 5, minutes: 60 }];
+/**
+ * The ones she asked for. Each shows up once (also on a Mac that already has routines) unless she removed it.
+ * 2026-12-03: check the Fullscript and Clear Water subscriptions before they ship, and skip what she doesn't need.
+ */
+export const STARTERS: Routine[] = [
+  { id: "hair", name: "Wash hair", everyDays: 5, minutes: 60 },
+  { id: "fullscript", name: "Check Fullscript order (skip if not needed)", everyDays: 28, minutes: 10, link: "https://fullscript.com/login" },
+  { id: "clearwater", name: "Check Clear Water delivery (skip if not needed)", everyDays: 28, minutes: 10 },
+];
+interface Stored {
+  routines: Routine[];
+  /** Starter ids she removed, so they don't come back. */
+  removed: string[];
 }
-function save(hub: Hub, r: Routine[]) {
+function load(hub: Hub): Stored {
+  let s: Stored = { routines: [], removed: [] };
+  try {
+    if (existsSync(file(hub))) {
+      const raw = JSON.parse(readFileSync(file(hub), "utf8"));
+      // Before 2026-12-03 the file was just the list.
+      s = Array.isArray(raw) ? { routines: raw, removed: [] } : { routines: raw.routines ?? [], removed: raw.removed ?? [] };
+    }
+  } catch {
+    /* start over */
+  }
+  for (const st of STARTERS) if (!s.routines.some((r) => r.id === st.id) && !s.removed.includes(st.id)) s.routines.push({ ...st });
+  return s;
+}
+export function readRoutines(hub: Hub): Routine[] {
+  return load(hub).routines;
+}
+function save(hub: Hub, r: Routine[], removed = load(hub).removed) {
   mkdirSync(hub.cfg.stateDir, { recursive: true });
-  writeFileSync(file(hub), JSON.stringify(r, null, 2));
+  writeFileSync(file(hub), JSON.stringify({ routines: r, removed }, null, 2));
 }
 
 export function routineViews(hub: Hub, now = new Date()): RoutineView[] {
@@ -64,13 +89,22 @@ export function addRoutine(hub: Hub, name: string, everyDays: number, minutes: n
   return r;
 }
 export function removeRoutine(hub: Hub, id: string): Routine[] {
-  const r = readRoutines(hub).filter((x) => x.id !== id);
+  const s = load(hub);
+  const r = s.routines.filter((x) => x.id !== id);
+  save(hub, r, STARTERS.some((x) => x.id === id) ? [...new Set([...s.removed, id])] : s.removed);
+  return r;
+}
+/** Done (or handed to Motion) on this day, or `daysAgo` days before ("Done yesterday"): the next one is everyDays later. */
+export function markRoutine(hub: Hub, id: string, now = new Date(), daysAgo = 0): Routine[] {
+  const day = addDays(ymd(now), -Math.max(0, Math.min(30, Math.floor(daysAgo))));
+  const r = readRoutines(hub).map((x) => (x.id === id ? { ...x, last: day } : x));
   save(hub, r);
   return r;
 }
-/** Done (or handed to Motion) on this day: the next one is everyDays later. */
-export function markRoutine(hub: Hub, id: string, now = new Date()): Routine[] {
-  const r = readRoutines(hub).map((x) => (x.id === id ? { ...x, last: ymd(now) } : x));
+/** Change how often (her ✎). */
+export function setEvery(hub: Hub, id: string, everyDays: number): Routine[] {
+  if (!(Number.isInteger(everyDays) && everyDays >= 1 && everyDays <= 365)) throw new Error("Every how many days? Type a number from 1 to 365.");
+  const r = readRoutines(hub).map((x) => (x.id === id ? { ...x, everyDays } : x));
   save(hub, r);
   return r;
 }

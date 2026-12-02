@@ -118,14 +118,32 @@ describe("Routines", () => {
     const { addRoutine, markRoutine, removeRoutine, routineViews } = await import("../src/workflows/routines.js");
     const hub = hubIn();
     const mon = at("2026-12-02T16:00:00Z");
-    expect(routineViews(hub, mon)).toEqual([{ id: "hair", name: "Wash hair", everyDays: 5, minutes: 60, next: "2026-12-02", due: true }]);
+    expect(routineViews(hub, mon).find((r) => r.id === "hair")).toEqual({ id: "hair", name: "Wash hair", everyDays: 5, minutes: 60, next: "2026-12-02", due: true });
     markRoutine(hub, "hair", mon);
-    expect(routineViews(hub, mon)[0]).toMatchObject({ next: "2026-12-07", due: false });
-    expect(routineViews(hub, at("2026-12-07T16:00:00Z"))[0].due).toBe(true);
+    expect(routineViews(hub, mon).find((r) => r.id === "hair")).toMatchObject({ next: "2026-12-07", due: false });
+    expect(routineViews(hub, at("2026-12-07T16:00:00Z")).find((r) => r.id === "hair")!.due).toBe(true);
+    markRoutine(hub, "hair", mon, 1); // done yesterday
+    expect(routineViews(hub, mon).find((r) => r.id === "hair")).toMatchObject({ last: "2026-12-01", next: "2026-12-06" });
     addRoutine(hub, "Water plants", 3, 15);
-    expect(routineViews(hub, mon).map((r) => r.name)).toEqual(["Water plants", "Wash hair"]);
+    expect(routineViews(hub, mon).map((r) => r.name)).toContain("Water plants");
     expect(() => addRoutine(hub, "x", 0, 15)).toThrow(/how many days/);
     removeRoutine(hub, "hair");
-    expect(routineViews(hub, mon).map((r) => r.name)).toEqual(["Water plants"]);
+    expect(routineViews(hub, mon).map((r) => r.id)).not.toContain("hair");
+  });
+
+  it("adds the Fullscript and Clear Water checks once, even where routines already exist, and keeps removed ones gone", async () => {
+    const { removeRoutine, routineViews, setEvery } = await import("../src/workflows/routines.js");
+    const { writeFileSync, mkdirSync } = await import("node:fs");
+    const hub = hubIn();
+    mkdirSync(hub.cfg.stateDir, { recursive: true });
+    writeFileSync(path.join(hub.cfg.stateDir, "routines.json"), JSON.stringify([{ id: "hair", name: "Wash hair", everyDays: 5, minutes: 60, last: "2026-12-01" }]));
+    const ids = routineViews(hub).map((r) => r.id);
+    expect(ids).toEqual(expect.arrayContaining(["hair", "fullscript", "clearwater"]));
+    expect(routineViews(hub).find((r) => r.id === "fullscript")?.link).toMatch(/^https:\/\/fullscript\.com/);
+    setEvery(hub, "clearwater", 14);
+    expect(routineViews(hub).find((r) => r.id === "clearwater")?.everyDays).toBe(14);
+    removeRoutine(hub, "clearwater");
+    expect(routineViews(hub).map((r) => r.id)).not.toContain("clearwater");
+    expect(routineViews(hub).find((r) => r.id === "hair")?.last).toBe("2026-12-01");
   });
 });
