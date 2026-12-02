@@ -12,6 +12,7 @@ import { BRIEF, briefDue } from "../workflows/brief.js";
 import { listCounts, needs } from "../workflows/needs.js";
 import { renderPage } from "./page.js";
 import { requestAllowed } from "./guard.js";
+import { cookieToken, isFunnel, isRemote, PhoneSessions, PinLock, pinMatches, pinPage, sessionCookie } from "./phone.js";
 import { featureOn } from "../agent/costs.js";
 import { saveWorkout, todaysWorkout } from "../workflows/workout.js";
 
@@ -79,12 +80,38 @@ async function mailThread(id: string) {
 
 // ---------------------------------------------------------------- routes
 
+const phoneSessions = new PhoneSessions(path.join(cfg.stateDir, "phone-sessions.json"));
+const pinLock = new PinLock();
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://localhost");
   const p = url.pathname;
   const q = (k: string) => url.searchParams.get(k) ?? "";
-  const allowed = requestAllowed(req, port);
+  const allowed = requestAllowed(req, port, cfg.phone.host);
   if (!allowed.ok) return send(res, 403, { error: allowed.why });
+  // From her iPhone (through Tailscale): only with iPhone access on, never from the open internet, and PIN first.
+  if (isRemote(req)) {
+    if (isFunnel(req) || !cfg.phone.host || !cfg.phone.pinHash) return send(res, 403, { error: "iPhone access isn't turned on." });
+    if (p === "/phone/pin" && req.method === "POST") {
+      const wait = pinLock.locked();
+      if (wait) return send(res, 429, { error: `Too many tries. Wait ${wait} minute${wait === 1 ? "" : "s"} and try again.` });
+      const pin = String((await body(req).catch(() => ({}))).pin ?? "");
+      if (!pinMatches(pin, cfg.phone.pinHash)) {
+        pinLock.failed();
+        return send(res, 401, { error: "That PIN didn't work." });
+      }
+      pinLock.passed();
+      res.setHeader("Set-Cookie", sessionCookie(phoneSessions.create()));
+      return send(res, 200, { ok: true });
+    }
+    if (p !== "/logo.png" && p !== "/favicon.png" && !phoneSessions.valid(cookieToken(req))) {
+      if (req.method === "GET" && (p === "/" || p === "/index.html")) {
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+        return res.end(pinPage(cfg.profile.appName));
+      }
+      return send(res, 401, { error: "Enter your PIN first: reload the page." });
+    }
+  }
   try {
     if (p === "/" || p === "/index.html") {
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });

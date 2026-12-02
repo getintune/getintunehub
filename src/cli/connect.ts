@@ -241,3 +241,75 @@ export async function connectGemini() {
   console.log(`\nGemini is connected (it said: "${r.text.trim().slice(0, 40)}").`);
   console.log(`Restart ${cfg.profile.appName} (close its window, open it again) to use it.`);
 }
+
+/** Her Mac's Tailscale name from `tailscale status --json` ("" when Tailscale isn't signed in and running). */
+export function tailscaleHost(statusJson: string): string {
+  try {
+    const s = JSON.parse(statusJson);
+    if (s.BackendState !== "Running") return "";
+    return String(s.Self?.DNSName ?? "").toLowerCase().replace(/\.$/, "");
+  } catch {
+    return "";
+  }
+}
+
+/** Where the tailscale command is on a Mac (the App Store and standalone apps both carry it inside the app). */
+export function findTailscale(exists = existsSync, envPath = process.env.PATH ?? ""): string | null {
+  for (const dir of envPath.split(":")) if (dir && exists(path.join(dir, "tailscale"))) return path.join(dir, "tailscale");
+  const app = "/Applications/Tailscale.app/Contents/MacOS/Tailscale";
+  return exists(app) ? app : null;
+}
+
+/**
+ * iPhone access (Option 1, chosen 2026-12-02): Tailscale links her iPhone and Mac privately; `tailscale serve` passes
+ * https://<her-mac>.ts.net to the app on this Mac (only devices signed in to her Tailscale can reach it, never the
+ * open internet), and the app asks for her PIN.
+ */
+export async function connectPhone() {
+  const { spawnSync } = await import("node:child_process");
+  const cfg = loadConfig();
+  const app = cfg.profile.appName;
+  const port = Number(process.env.HUB_PORT || 4317);
+  console.log(`Turning on iPhone access for ${app}. Tailscale (free) makes a private link between your Mac and your iPhone; nobody else can reach the app.`);
+
+  let ts = findTailscale();
+  if (!ts) {
+    step(1, "Install Tailscale on this Mac: on the page that opens, download it for macOS and install it. Open it, click Log in, and sign in (Google is fine).");
+    openBrowser("https://tailscale.com/download/mac");
+    await ask("   Press Enter when Tailscale is installed and signed in... ");
+    ts = findTailscale();
+    if (!ts) throw new Error("I can't find Tailscale yet. Make sure it's in Applications, open it once, then open Turn On iPhone Access again.");
+  }
+  let host = tailscaleHost(spawnSync(ts, ["status", "--json"], { encoding: "utf8" }).stdout ?? "");
+  while (!host) {
+    await ask("\n   Tailscale isn't signed in yet. Click the Tailscale icon at the top of your screen, Log in, then press Enter here... ");
+    host = tailscaleHost(spawnSync(ts, ["status", "--json"], { encoding: "utf8" }).stdout ?? "");
+  }
+  console.log(`   Your Mac's private address: https://${host}`);
+
+  step(2, `Connecting that address to ${app}. If it shows a link to turn on HTTPS or Serve, open the link, click Enable, and come back.`);
+  const serve = spawnSync(ts, ["serve", "--bg", String(port)], { stdio: "inherit" });
+  if (serve.status !== 0) throw new Error("Tailscale couldn't connect the address. Copy what it said above to Claude.");
+
+  step(3, "Choose a PIN (6 to 8 numbers) for opening the app on your phone. Your Mac doesn't ask for it, only your phone.");
+  const { hashPin, validPin, PhoneSessions } = await import("../server/phone.js");
+  let pin = "";
+  while (!validPin(pin)) {
+    pin = await ask("   PIN: ");
+    if (!validPin(pin)) console.log("   Use 6 to 8 numbers.");
+    else if ((await ask("   Type it again: ")) !== pin) {
+      console.log("   Those didn't match. Let's try again.");
+      pin = "";
+    }
+  }
+  setEnv({ HUB_PHONE_HOST: host, HUB_PHONE_PIN_HASH: hashPin(pin) });
+  new PhoneSessions(path.join(cfg.stateDir, "phone-sessions.json")).clear();
+  console.clear();
+  console.log(`iPhone access is on. On your iPhone:
+  1. Install Tailscale from the App Store and sign in with the same account as on this Mac.
+  2. In Safari, go to:  https://${host}
+  3. Type your PIN. Then tap Share → Add to Home Screen, for an icon like an app.
+
+Your Mac needs to be on, awake and running ${app} for your phone to reach it.
+Restart ${app} now (close its window, open it again) to use it.`);
+}

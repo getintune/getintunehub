@@ -74,6 +74,21 @@ Your morning brief: we'll set it up together as a scheduled task in the Claude a
   Studio, where you click **Create API key** and copy it, then paste it into the window.
   Note: on the free tier Google may use what's sent to improve its products.
 
+## 6. Your iPhone (15 minutes)
+
+Opens the app on your iPhone, anywhere, through **Tailscale** (free): a private link between your Mac and your
+phone. Nobody else can reach the app, and your phone asks for a PIN.
+
+1. In the **Get In Tune Hub** folder, right-click **Turn On iPhone Access** → **Open** → **Open**.
+2. It helps you install Tailscale on your Mac and sign in (Google is fine). If it shows a link to turn on HTTPS or
+   Serve, open it and click **Enable**.
+3. Choose a PIN (6 to 8 numbers).
+4. On your iPhone: install **Tailscale** from the App Store and sign in with the same account. In Safari, go to the
+   address it printed (it ends in **.ts.net**), type your PIN, then **Share → Add to Home Screen**.
+
+Your Mac needs to be on, awake and running the app for your phone to reach it. To change your PIN, run Turn On
+iPhone Access again (it signs your phone out, so type the new PIN there).
+
 ---
 
 ## Getting updates
