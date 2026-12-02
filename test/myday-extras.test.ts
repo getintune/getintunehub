@@ -140,6 +140,7 @@ describe("Routines", () => {
     const ids = routineViews(hub).map((r) => r.id);
     expect(ids).toEqual(expect.arrayContaining(["hair", "fullscript", "clearwater"]));
     expect(routineViews(hub).find((r) => r.id === "fullscript")?.link).toMatch(/^https:\/\/fullscript\.com/);
+    expect(routineViews(hub).find((r) => r.id === "clearwater")).toMatchObject({ name: expect.stringContaining("Clean Simple Eats"), link: "https://cleansimpleeats.com/account" });
     setEvery(hub, "clearwater", 14);
     expect(routineViews(hub).find((r) => r.id === "clearwater")?.everyDays).toBe(14);
     removeRoutine(hub, "clearwater");
