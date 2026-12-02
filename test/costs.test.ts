@@ -10,7 +10,7 @@ describe("agent use (Gemini free tier)", () => {
     expect(hub.cfg.geminiApiKey).toBe("");
     expect(featureOn(hub, "summaries")).toBe(false);
     hub.gemini = new MockGemini();
-    expect(featureSettings(hub)).toEqual({ summaries: false, emailTasks: false, morningBrief: false });
+    expect(featureSettings(hub)).toEqual({ summaries: false, emailTasks: false, morningBrief: false, weeklyReset: false });
     expect(summariesOn(hub)).toBe(false);
     setFeature(hub, "summaries", true);
     setFeature(hub, "morningBrief", true);

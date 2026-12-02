@@ -81,6 +81,15 @@
   .siok { color: var(--ok); font-size: 13px; }
   .chip { font-size: 12px; padding: 2px 9px; border-radius: 999px; background: var(--pill); color: var(--ink); white-space: nowrap; }
   .chip.off { color: var(--muted); }
+  .five-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .five-row input[type=checkbox] { width: 22px; height: 22px; flex: none; accent-color: var(--brand); }
+  .five-row .t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .five-row.done .t { text-decoration: line-through; color: var(--muted); }
+  .five-row .linkbtn { padding: 2px 6px; }
+  .five-row.idea { flex-wrap: wrap; } .five-row.idea .t { flex-basis: 100%; }
+  .sugs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .sugs button { border: 1px dashed var(--line); background: transparent; color: var(--ink); border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
+  .sugs button:hover { border-color: var(--brand); }
   .topbtn { border: 1px solid var(--line); background: transparent; color: var(--ink); padding: 5px 11px; border-radius: 6px; cursor: pointer; font-size: 13px; }
   .topbtn:hover { border-color: var(--muted); }
 
@@ -1056,6 +1065,7 @@ async function loadToday() {
     </div>
     <div class="cols">
       <div class="side">
+        <div class="card" id="fivecard"></div>
         ${d.workError ? `<div class="banner">Work email: ${esc(d.workError)}</div>` : ""}
         ${d.grow.length ? `<div class="card"><h3><span>Grow Therapy</span><span class="small muted">from info@ · details stay in Grow</span></h3>
           <div class="needs">${d.grow.map((g) => `<div class="rem"><div class="l"><div class="ttl">${esc(g.title)}</div><div class="small muted">${fmtWhen(g.at)}</div></div><div class="r"><a class="btn small" href="${esc(g.webLink)}" target="_blank" rel="noopener">Open in Outlook</a><button class="btn small" data-grow-done="${esc(g.id)}" title="Hide this alert">Done</button></div></div>`).join("")}</div></div>` : ""}
@@ -1083,6 +1093,8 @@ async function loadToday() {
           ${d.motionError ? `<p class="small" style="${/isn't connected yet/.test(d.motionError) ? "" : "color:var(--bad);"}margin:0">${esc(d.motionError)}</p>` : d.motion ? `${d.motion.scheduled.map((t) => `<div class="row" style="gap:8px;padding:3px 0"><b class="small" style="min-width:58px">${hm(t.scheduledStart)}</b><span style="flex:1;min-width:0">${esc(t.name)}</span><span class="small muted">${t.duration ? t.duration + " min" : ""}</span></div>`).join("") || `<p class="small muted" style="margin:0">Nothing scheduled in Motion today.</p>`}${d.motion.overdue.map((t) => `<div class="row" style="gap:8px;padding:3px 0"><b class="small" style="min-width:58px;color:var(--bad)">overdue</b><span style="flex:1;min-width:0">${esc(t.name)}</span></div>`).join("")}` : ""}
           <form class="row" id="motionadd" style="margin-top:8px;gap:6px"><input type="text" id="motionname" placeholder="Add a task to Motion…" style="flex:1"><input type="date" id="motiondue" style="width:auto" title="Deadline (optional)"><button class="btn small">Add</button></form>
         </div>
+        <div class="card" id="answercard"></div>
+        <div class="card" id="ideascard"></div>
         <div class="card"><h3>Your lists</h3>
           <table class="tbl"><tbody>${d.lists.map((l) => `<tr data-prog="${esc(l.id)}" style="cursor:pointer"><td>${esc(l.name)}</td><td class="num"><b>${l.open}</b>${l.total > l.open ? `<span class="small muted"> / ${l.total}</span>` : ""}</td></tr>`).join("")}</tbody></table></div>
         ${d.team?.length ? `<details class="card" id="teamcard"><summary><h3 style="display:inline">Team in Motion</h3> <span class="small muted">${d.team.map((p) => `${esc(p.person.split(" ")[0])} ${p.tasks.length}`).join(" · ")} this week</span></summary>
@@ -1096,6 +1108,7 @@ async function loadToday() {
   $("#plan")?.addEventListener("click", startPlan);
   dashSignups = d.signups;
   renderBrief();
+  loadFive(); loadIdeas(); loadAnswer();
 }
 let dashSignups = [];
 const CHAT_URL = "https://mail.google.com/chat/u/0/";
@@ -2509,6 +2522,8 @@ async function renderBrief() {
         : `<div class="btext">${html}</div>`}</div>
       ${stale && p.state === "done" && html ? `<details class="card" style="margin-top:12px"><summary class="muted" style="cursor:pointer">Earlier brief, from ${esc(new Date(p.finishedAt || p.startedAt).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" }))}${total ? ` · ${doneN} of ${total} done` : ""}</summary><div class="btext" style="margin-top:10px">${html}</div></details>` : ""}`;
     $("#briefplan")?.addEventListener("click", startPlan);
+    page.insertAdjacentHTML("beforeend", `<div class="card" id="weekbox" style="margin-top:18px"></div>`);
+    renderWeek();
   }
   if (line) {
     line.innerHTML = st === "none" ? "" : `<button class="briefline" type="button" data-do="gobrief">${msI("checklist")}<span>Today's brief: ${p.state === "running" ? "Claude is working on it…" : p.state === "error" ? "didn't finish" : total ? `<b>${doneN} of ${total} done</b>` : "ready"}</span><span class="go">Open →</span></button>`;
@@ -2589,6 +2604,7 @@ es.onmessage = (m) => {
   }
   if (e.type === "changed" && e.what === "summaries") { if (mailLoaded && !$("#gm-listview").hidden && $("#gm-listview").style.display !== "none") applySummaries(); return; }
   if (e.type === "changed" && e.what === "plan") { renderBrief(); return; }
+  if (e.type === "changed" && e.what === "week") { renderWeek(); return; }
   if (e.type === "changed") {
     if (e.what === "mail" && mailLoaded) { loadThreads(); if (mailThread) openThread(mailThread); }
     if (e.what === "lists") { if (store.get("tab", "today") === "lists") loadLists(); if (store.get("tab", "today") === "today") loadToday(); }
@@ -2608,6 +2624,105 @@ loadStatus().then(async () => {
   showTab(store.get("tab", "today"));
   if (curPerson && store.get("tab", "today") === "lists") openPerson(curPerson);
 }).catch((e) => log(e.message, "t-err"));
+
+// ---- My five for today (tick one and it moves to Done today; unticked ones carry over to tomorrow)
+async function loadFive() {
+  const box = $("#fivecard"); if (!box) return;
+  let f; try { f = await api("/api/five"); } catch (e) { box.innerHTML = `<h3>My five for today</h3><p class="small" style="color:var(--bad)">${esc(e.message)}</p>`; return; }
+  const open = f.items.filter((i) => !i.done), done = f.items.filter((i) => i.done);
+  const row = (i, k) => `<div class="five-row${i.done ? " done" : ""}"><input type="checkbox" data-five-tick="${esc(i.id)}" ${i.done ? "checked" : ""} aria-label="Done"><span class="t">${esc(i.text)}</span>${i.done ? "" : `${k > 0 ? `<button class="linkbtn" data-five-move="up" data-id="${esc(i.id)}" title="Move up">↑</button>` : ""}${k < open.length - 1 ? `<button class="linkbtn" data-five-move="down" data-id="${esc(i.id)}" title="Move down">↓</button>` : ""}`}<button class="linkbtn" data-five-rm="${esc(i.id)}" title="Remove">✕</button></div>`;
+  box.innerHTML = `<h3><span>My five for today</span><span class="small muted">${done.length} done · ${f.spots - open.length} spot${f.spots - open.length === 1 ? "" : "s"} free</span></h3>
+    ${open.map(row).join("")}
+    ${open.length < f.spots ? `<form class="row" id="fiveform" style="gap:6px;margin-top:8px"><input type="text" id="fivetext" placeholder="${open.length ? "Add another" : "What matters most today?"}" style="flex:1" maxlength="200"><button class="btn small primary">Add</button></form>
+      ${f.suggestions.length ? `<div class="small muted" style="margin-top:8px">Tap to add:</div><div class="sugs">${f.suggestions.map((t) => `<button type="button" data-five-sug="${esc(t)}">+ ${esc(t)}</button>`).join("")}</div>` : ""}` : `<p class="small muted" style="margin:8px 0 0">All five spots are full. Tick one off to make room.</p>`}
+    ${done.length ? `<div class="small muted" style="margin:12px 0 2px">Done today</div>${done.map(row).join("")}` : ""}`;
+}
+async function fiveDo(body) {
+  try { await api("/api/five", { method: "POST", body }); } catch (e) { log(e.message, "t-err"); }
+  loadFive();
+}
+document.addEventListener("submit", (e) => { if (e.target.id !== "fiveform") return; e.preventDefault(); const t = $("#fivetext").value.trim(); if (t) fiveDo({ action: "add", text: t }); });
+document.addEventListener("change", (e) => { const c = e.target.closest("[data-five-tick]"); if (c) fiveDo({ action: c.checked ? "tick" : "untick", id: c.dataset.fiveTick }); });
+document.addEventListener("click", (e) => {
+  const s = e.target.closest("[data-five-sug]"), m = e.target.closest("[data-five-move]"), r = e.target.closest("[data-five-rm]"), t = e.target.closest("[data-to-five]");
+  if (s) fiveDo({ action: "add", text: s.dataset.fiveSug });
+  else if (m) fiveDo({ action: m.dataset.fiveMove, id: m.dataset.id });
+  else if (r) fiveDo({ action: "remove", id: r.dataset.fiveRm });
+  else if (t) { api("/api/five", { method: "POST", body: { action: "add", text: t.dataset.toFive } }).then(() => { log("Added to your five."); loadFive(); }).catch((err) => log(err.message, "t-err")); }
+});
+
+// ---- Ideas & brain dump (sorted on this Mac; "Sort in Claude" uses her own Claude app)
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let sorted = [], ideaDraft = "";
+async function loadIdeas() {
+  const box = $("#ideascard"); if (!box) return;
+  const { ideas } = await api("/api/ideas").catch(() => ({ ideas: [] }));
+  const acts = (text) => `<button class="btn small" data-to-five="${esc(text.slice(0, 200))}">To my five</button><button class="btn small" data-motion="${esc(text.slice(0, 200))}" title="Motion will fit it into your schedule">Add to Motion</button>`;
+  box.innerHTML = `<h3><span>Ideas &amp; brain dump</span></h3>
+    <textarea id="ideatext" rows="3" placeholder="An idea, or everything on your mind. Messy is fine." style="width:100%;box-sizing:border-box">${esc(ideaDraft)}</textarea>
+    <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><button class="btn small primary" data-idea="save">Save idea</button><button class="btn small" data-idea="sort" title="Splits it into separate things you can send to your five, Motion or ideas">Sort it</button>${SR ? `<button class="btn small" data-idea="speak" id="speakbtn">🎤 Speak</button>` : ""}<button class="btn small" data-idea="claude" title="Opens your Claude app to sort it with you">Sort in Claude</button></div>
+    ${sorted.length ? `<div class="small muted" style="margin:12px 0 2px">Sorted: ${sorted.length} thing${sorted.length === 1 ? "" : "s"}</div>${sorted.map((t, k) => `<div class="five-row idea"><span class="t">${esc(t)}</span>${acts(t)}<button class="btn small" data-idea-keep="${k}">Keep</button><button class="linkbtn" data-idea-drop="${k}" title="Not needed">✕</button></div>`).join("")}` : ""}
+    ${ideas.length ? `<div class="small muted" style="margin:12px 0 2px">Saved ideas</div>${ideas.slice(0, 12).map((i) => `<div class="five-row idea"><span class="t">${esc(i.text)} <span class="small muted">${fmtWhen(i.at)}</span></span>${acts(i.text)}<button class="linkbtn" data-idea-rm="${esc(i.id)}" title="Delete">✕</button></div>`).join("")}` : ""}`;
+}
+document.addEventListener("input", (e) => { if (e.target.id === "ideatext") ideaDraft = e.target.value; });
+let listening = null;
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-idea]"), keep = e.target.closest("[data-idea-keep]"), drop = e.target.closest("[data-idea-drop]"), rm = e.target.closest("[data-idea-rm]");
+  if (!b && !keep && !drop && !rm) return;
+  try {
+    if (keep) { await api("/api/ideas", { method: "POST", body: { action: "add", text: sorted[+keep.dataset.ideaKeep] } }); sorted.splice(+keep.dataset.ideaKeep, 1); }
+    else if (drop) sorted.splice(+drop.dataset.ideaDrop, 1);
+    else if (rm) await api("/api/ideas", { method: "POST", body: { action: "remove", id: rm.dataset.ideaRm } });
+    else {
+      const text = ($("#ideatext")?.value || "").trim();
+      if (b.dataset.idea === "speak") {
+        if (listening) { listening.stop(); return; }
+        const r = new SR(); r.lang = "en-US"; r.continuous = true; r.interimResults = false;
+        const start = ideaDraft;
+        r.onresult = (ev) => { ideaDraft = (start ? start + " " : "") + [...ev.results].map((x) => x[0].transcript).join(" "); const t = $("#ideatext"); if (t) t.value = ideaDraft; };
+        r.onend = () => { listening = null; const sb = $("#speakbtn"); if (sb) sb.textContent = "🎤 Speak"; };
+        r.onerror = (ev) => log(ev.error === "not-allowed" ? "Allow the microphone for this page to speak ideas." : `Speaking didn't work (${ev.error}). You can type instead.`, "t-err");
+        r.start(); listening = r; b.textContent = "■ Stop";
+        return;
+      }
+      if (!text) { log("Type or say something first.", "t-err"); return; }
+      if (b.dataset.idea === "save") { await api("/api/ideas", { method: "POST", body: { action: "add", text } }); ideaDraft = ""; log("Idea saved."); }
+      if (b.dataset.idea === "sort") { sorted = (await api("/api/ideas", { method: "POST", body: { action: "split", text } })).items; ideaDraft = ""; }
+      if (b.dataset.idea === "claude") return handoff({ kind: "dump", text });
+    }
+  } catch (err) { log(err.message, "t-err"); }
+  loadIdeas();
+});
+
+// ---- To answer: unread emails from people (marlys@ and Gmail), last 2 weeks
+async function loadAnswer() {
+  const box = $("#answercard"); if (!box) return;
+  box.innerHTML = `<h3><span>To answer</span></h3><p class="small muted" style="margin:0">Checking your email…</p>`;
+  let a; try { a = await api("/api/toanswer"); } catch (e) { box.innerHTML = `<h3>To answer</h3><p class="small" style="color:var(--bad)">${esc(e.message)}</p>`; return; }
+  const n = a.items.length;
+  box.innerHTML = `<h3><span>To answer <span class="count">${n}</span></span><span class="small muted">unread, from people</span></h3>
+    ${a.errors.map((x) => `<p class="small" style="color:var(--bad);margin:0 0 6px">${esc(x)}</p>`).join("")}
+    ${n ? `<div class="needs">${a.items.slice(0, 8).map((m) => `<div class="rem"><div class="l"><div class="ttl">${esc(m.from)}</div><div class="small">${esc(m.subject)}</div><div class="small muted">${esc(m.source)} · ${fmtWhen(m.at)}</div></div><div class="r"><a class="btn small" href="${esc(m.link)}" target="_blank" rel="noopener">Open</a><button class="btn small" data-to-five="${esc(`Reply to ${m.from}: ${m.subject}`.slice(0, 200))}">To my five</button></div></div>`).join("")}</div>${n > 8 ? `<p class="small muted" style="margin:6px 0 0">and ${n - 8} more</p>` : ""}`
+      : `<p class="small muted" style="margin:0">${a.errors.length ? "" : "Nothing waiting. Nice."}</p>`}
+    <p class="small muted" style="margin:8px 0 0">Your work inbox (marlys@, not info@) and Gmail's Primary tab, last 2 weeks. Grow and automatic emails are left out.</p>`;
+}
+
+// ---- Week ahead (Brief page)
+async function renderWeek() {
+  const box = $("#weekbox"); if (!box) return;
+  let w; try { w = await api("/api/week"); } catch { return; }
+  const stale = w.startedAt && Date.now() - Date.parse(w.startedAt) > 7 * 864e5;
+  const st = stale ? "none" : w.state;
+  const btn = !status.agent ? `<button class="btn small" data-week-claude="1">Plan my week in Claude</button>` : `<button class="btn small" id="weekplan" ${st === "running" ? "disabled" : ""}>${st === "running" ? "Planning…" : st === "none" ? "Plan my week" : "Plan again"}</button>`;
+  const when = w.startedAt && !stale ? new Date(w.finishedAt || w.startedAt).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" }) : "";
+  box.innerHTML = `<h3><span>Week ahead${when ? ` <span class="small muted">· made ${esc(when)}</span>` : ""}</span>${btn}</h3>
+    ${st === "none" ? `<p class="muted" style="margin:0">Your appointments, deadlines and the 3 most important things for the next 7 days.${w.auto ? " It also makes itself on Sundays at 6 PM." : ""}</p>`
+      : st === "running" ? `<div class="bwork"><span class="spin"></span>${AGENT()} is looking at your week…</div>`
+      : st === "error" ? `<div class="small" style="color:var(--bad)">${esc(w.error || "It didn't finish.")}</div><button class="btn small primary" data-week-claude="1" style="margin-top:8px">Plan my week in Claude instead</button>`
+      : `<div class="btext">${md(w.text)}</div>`}`;
+  $("#weekplan")?.addEventListener("click", async () => { try { await api("/api/week", { method: "POST" }); } catch (e) { log(e.message, "t-err"); } renderWeek(); });
+}
+document.addEventListener("click", (e) => { if (e.target.closest("[data-week-claude]")) { e.preventDefault(); handoff({ kind: "week" }); } });
 </script>
 </body>
 </html>
