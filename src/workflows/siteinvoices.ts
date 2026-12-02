@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { Hub } from "../hub.js";
-import type { WaveCustomer } from "../connectors/wave/index.js";
+import type { WaveCustomer, WavePastInvoice } from "../connectors/wave/index.js";
 
 /**
  * Site invoices from the GIT Schedule sheet her VA keeps, so the VA doesn't have to check and type them up:
@@ -365,7 +365,21 @@ export async function siteInvoicesView(hub: Hub, label?: string, today = todayIn
  * Makes DRAFT invoices in Wave for the chosen sites of one billing period, after one Yes/No card that lists them all.
  * Sites already drafted for this period are skipped. Returns what was made.
  */
-export async function createDrafts(hub: Hub, label: string, sites: string[], today = todayIn(hub)) {
+/** "CP27" → "CP28", "0045" → "0046", "1001" → "1002"; "" when there's no number at the end to count on from. */
+export function nextNumber(n: string): string {
+  const m = n.match(/^(.*?)(\d+)(\D*)$/);
+  if (!m) return "";
+  const next = String(+m[2] + 1).padStart(m[2].length, "0");
+  return m[1] + next + m[3];
+}
+const daysBetween = (a: string, b: string) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 86_400_000);
+
+/**
+ * Makes each draft the way that site's last invoice was made: the next invoice number in its series, the same title,
+ * notes/terms and footer, and the same number of days until it's due. invoiceDate: the date on the invoices (default today).
+ */
+export async function createDrafts(hub: Hub, label: string, sites: string[], today = todayIn(hub), invoiceDate = today) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(invoiceDate)) throw new Error("Pick the invoice date first.");
   const v = await siteInvoicesView(hub, label, today);
   if (!v.period || v.period.label !== label) throw new Error(`Couldn't find the billing period "${label}" in the sheet.`);
   if (v.sheet.error) throw new Error(v.sheet.error);
@@ -391,10 +405,31 @@ export async function createDrafts(hub: Hub, label: string, sites: string[], tod
       : [{ productId, description: `Music therapy: ${r.hours} hours, ${label}`, quantity: r.hours, unitPrice: r.rate }];
   };
   const money = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  // Each site's last invoice in Wave, to copy its numbering and notes. If Wave won't say, Wave numbers it as usual.
+  const past = new Map<string, WavePastInvoice | null>();
+  for (const { customer } of plan)
+    if (!past.has(customer!.id)) past.set(customer!.id, await hub.wave.lastInvoice(customer!.id).catch(() => null));
+  const settings = (customerId: string) => {
+    const p = past.get(customerId);
+    const gap = p && p.dueDate && p.invoiceDate ? daysBetween(p.invoiceDate, p.dueDate) : -1;
+    return {
+      invoiceNumber: p ? nextNumber(p.number) : "",
+      dueDate: gap >= 0 ? addDays(invoiceDate, gap) : "",
+      title: p?.title ?? "",
+      subhead: p?.subhead ?? "",
+      memo: p?.memo ?? "",
+      footer: p?.footer ?? "",
+      from: p?.number ?? "",
+    };
+  };
   const lines = plan.map(({ r, customer }) => {
     const c = rowsOf(r);
     const how = c && byDate(c) ? `, one line per session: ${c.sessions.map((x) => md(x.date)).join(", ")}` : `, one line for the period (Sub Recon's sessions don't add up to ${r.hours} hrs)`;
-    return `${customer!.name}: ${r.hours} hrs × ${money(r.rate)} = ${money(r.hours * r.rate)}${r.amount !== round2(r.hours * r.rate) ? ` (sheet says ${money(r.amount)})` : ""}${how}`;
+    const st = settings(customer!.id);
+    const copy = st.from
+      ? `. Invoice #${st.invoiceNumber || "(Wave picks)"}, dated ${md(invoiceDate)}${st.dueDate ? `, due ${md(st.dueDate)}` : ""}; notes and terms copied from #${st.from}`
+      : `. Dated ${md(invoiceDate)}; no earlier invoice found for this customer, so Wave picks the number and the notes are blank`;
+    return `${customer!.name}: ${r.hours} hrs × ${money(r.rate)} = ${money(r.hours * r.rate)}${r.amount !== round2(r.hours * r.rate) ? ` (sheet says ${money(r.amount)})` : ""}${how}${copy}`;
   });
   const ok = await hub.approver.confirm(`Make ${plan.length} draft invoice${plan.length === 1 ? "" : "s"} in Wave for ${label}?`, [
     ...lines,
@@ -411,8 +446,8 @@ export async function createDrafts(hub: Hub, label: string, sites: string[], tod
     try {
       const inv = await hub.wave.createDraft({
         customerId: customer!.id,
-        invoiceDate: today,
-        memo: `Music therapy, ${label}`,
+        invoiceDate,
+        ...Object.fromEntries(Object.entries(settings(customer!.id)).filter(([k, x]) => k !== "from" && x)),
         items: itemsFor(r),
       });
       (saved.created[label] ??= {})[r.site] = { id: inv.id, number: inv.number, viewUrl: inv.viewUrl, at: new Date().toISOString() };

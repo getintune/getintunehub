@@ -200,9 +200,10 @@ const server = http.createServer(async (req, res) => {
       const b = await body(req);
       const period = String(b.period ?? "");
       const sites = Array.isArray(b.sites) ? b.sites.map(String) : [];
+      const invoiceDate = String(b.invoiceDate ?? "");
       if (!period || !sites.length) return send(res, 400, { error: "Pick at least one site." });
       return send(res, 202, task(`Wave drafts for ${period.slice(0, 40)}`, async () => {
-        await (await import("../workflows/siteinvoices.js")).createDrafts(hub, period, sites);
+        await (await import("../workflows/siteinvoices.js")).createDrafts(hub, period, sites, undefined, invoiceDate || undefined);
         bus.emit({ type: "changed", what: "invoices" });
       }));
     }

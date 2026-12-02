@@ -1352,7 +1352,7 @@ async function loadInvoices(fresh) {
       <div style="overflow-x:auto"><table class="sitable"><thead><tr><th></th><th>Site</th><th class="n">Recon hrs</th><th class="n">Invoice hrs</th><th class="n">Rate</th><th class="n">Amount</th><th>Wave</th></tr></thead>
       <tbody>${rows}<tr><td></td><td><b>Total</b></td><td></td><td></td><td></td><td class="n"><b>${usd2(total)}</b></td><td></td></tr></tbody></table></div>
       ${c?.extra?.length ? `<p class="siprob">⚠ In Sub Recon but not on the invoicing tab: ${esc(c.extra.map((x) => `${x.site} (${x.who}, ${x.hours} hrs)`).join(", "))}</p>` : ""}
-      ${w.connected && !w.error ? `<div class="actions" style="margin-top:12px"><button class="btn primary" id="invmake">Make Wave drafts for the ticked sites</button><span class="small muted">Sites with a ⚠ start unticked: check them first. You'll see a Yes/No card listing each one before anything is made.</span></div>` : ""}
+      ${w.connected && !w.error ? `<div class="actions" style="margin-top:12px"><label class="small">Invoice date <input type="date" id="invdate" value="${new Date().toLocaleDateString("en-CA")}"></label><button class="btn primary" id="invmake">Make Wave drafts for the ticked sites</button><span class="small muted">Each draft copies that site's last invoice in Wave: the next invoice number, notes/terms, footer and due days. Sites with a ⚠ start unticked: check them first. You'll see a Yes/No card listing each one before anything is made.</span></div>` : ""}
     </div>
     <div class="card"><h3><span>Sub pay</span><span class="small muted">sessions ticked TRUE × hours × each sub's rate</span></h3>
       ${subs ? `<table class="sitable"><thead><tr><th>Sub</th><th class="n">Sessions</th><th class="n">Hours</th><th class="n">Pay</th></tr></thead><tbody>${subs}</tbody></table>` : `<div class="empty">No sub sessions ticked in this period's Sub Recon.</div>`}
@@ -1379,7 +1379,7 @@ async function loadInvoices(fresh) {
   $("#invmake")?.addEventListener("click", async () => {
     const sites = $$("#invpage [data-inv-site]").filter((x) => x.checked).map((x) => x.dataset.invSite);
     if (!sites.length) return alert("Tick at least one site. A site needs its Wave customer picked before it can be ticked.");
-    await api("/api/siteinvoices/drafts", { method: "POST", body: { period: period.label, sites } });
+    await api("/api/siteinvoices/drafts", { method: "POST", body: { period: period.label, sites, invoiceDate: $("#invdate")?.value || "" } });
   });
 }
 

@@ -26,8 +26,24 @@ export interface NewWaveInvoice {
   /** YYYY-MM-DD */
   invoiceDate: string;
   dueDate?: string;
+  /** Wave numbers it itself when left out. */
+  invoiceNumber?: string;
+  title?: string;
+  subhead?: string;
+  /** "Notes / Terms" on the invoice. */
   memo?: string;
+  footer?: string;
   items: WaveLine[];
+}
+/** What a customer's last invoice looked like, to make the next one the same way. */
+export interface WavePastInvoice {
+  number: string;
+  invoiceDate: string;
+  dueDate: string;
+  title: string;
+  subhead: string;
+  memo: string;
+  footer: string;
 }
 export interface WaveInvoice {
   id: string;
@@ -44,6 +60,8 @@ export interface WaveClient {
   products(): Promise<WaveProduct[]>;
   /** Creates a DRAFT invoice. Callers ask her first. */
   createDraft(inv: NewWaveInvoice): Promise<WaveInvoice>;
+  /** This customer's newest invoice that isn't a draft (null if none). */
+  lastInvoice(customerId: string): Promise<WavePastInvoice | null>;
   /** Forget remembered customers and items, so the next read gets ones just made in Wave. */
   refresh?(): void;
 }
@@ -113,6 +131,16 @@ export class LiveWave implements WaveClient {
     return (c.products ??= await this.pages("products", (n) => (n.isArchived || n.isSold === false ? null : { id: String(n.id), name: String(n.name ?? "") })));
   }
 
+  async lastInvoice(customerId: string): Promise<WavePastInvoice | null> {
+    const d = await this.gql(
+      `query($b: ID!, $c: ID!) { business(id: $b) { invoices(page: 1, pageSize: 20, customerId: $c, sort: [INVOICE_DATE_DESC]) { edges { node { status invoiceNumber invoiceDate dueDate title subhead memo footer } } } } }`,
+      { b: this.o.businessId, c: customerId },
+    );
+    const n = (d.business?.invoices?.edges ?? []).map((e: any) => e.node).find((x: any) => x && x.status !== "DRAFT");
+    const s = (v: unknown) => String(v ?? "");
+    return n ? { number: s(n.invoiceNumber), invoiceDate: s(n.invoiceDate), dueDate: s(n.dueDate), title: s(n.title), subhead: s(n.subhead), memo: s(n.memo), footer: s(n.footer) } : null;
+  }
+
   async createDraft(inv: NewWaveInvoice) {
     const d = await this.gql(
       `mutation($input: InvoiceCreateInput!) { invoiceCreate(input: $input) { didSucceed inputErrors { message path } invoice { id invoiceNumber viewUrl status } } }`,
@@ -123,7 +151,11 @@ export class LiveWave implements WaveClient {
           status: "DRAFT",
           invoiceDate: inv.invoiceDate,
           ...(inv.dueDate ? { dueDate: inv.dueDate } : {}),
+          ...(inv.invoiceNumber ? { invoiceNumber: inv.invoiceNumber } : {}),
+          ...(inv.title ? { title: inv.title } : {}),
+          ...(inv.subhead ? { subhead: inv.subhead } : {}),
           ...(inv.memo ? { memo: inv.memo } : {}),
+          ...(inv.footer ? { footer: inv.footer } : {}),
           items: inv.items.map((i) => ({ productId: i.productId, description: i.description, quantity: String(i.quantity), unitPrice: String(i.unitPrice) })),
         },
       },
@@ -148,7 +180,12 @@ export class MockWave implements WaveClient {
       { id: "c6", name: "Meadow" },
     ],
     private items: WaveProduct[] = [{ id: "p1", name: "Music therapy group" }],
+    /** Customer id → their last sent invoice (made up). */
+    public past: Record<string, WavePastInvoice> = {},
   ) {}
+  async lastInvoice(customerId: string) {
+    return this.past[customerId] ?? null;
+  }
   connected() {
     return true;
   }
@@ -187,6 +224,9 @@ export class NotConnectedWave implements WaveClient {
     return this.no();
   }
   async createDraft() {
+    return this.no();
+  }
+  async lastInvoice() {
     return this.no();
   }
 }

@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { HUB_ROOT } from "../src/core/config.js";
 import { LiveWave, MockWave } from "../src/connectors/wave/index.js";
-import { billedDates, check, createDrafts, parseHoursTab, parsePeriodLabel, parseReconTab, reconFor, sameName, setCustomer, siteInvoicesView } from "../src/workflows/siteinvoices.js";
+import { billedDates, check, createDrafts, nextNumber, parseHoursTab, parsePeriodLabel, parseReconTab, reconFor, sameName, setCustomer, siteInvoicesView } from "../src/workflows/siteinvoices.js";
 import { testHub } from "./helpers.js";
 
 const TODAY = "2026-11-30";
@@ -111,7 +111,9 @@ describe("Wave drafts", () => {
     expect(made.map((m) => m.site)).toEqual(["Harbor P", "Sunrise"]);
     expect(approver.asked).toHaveLength(1);
     expect(approver.asked[0].action).toBe("Make 2 draft invoices in Wave for Oct 25-Nov 21?");
-    expect(approver.asked[0].details[0]).toBe("Harbor P: 12 hrs × $175.00 = $2,100.00, one line per session: 10/27/26, 11/3/26, 11/10/26, 11/17/26");
+    expect(approver.asked[0].details[0]).toBe(
+      "Harbor P: 12 hrs × $175.00 = $2,100.00, one line per session: 10/27/26, 11/3/26, 11/10/26, 11/17/26. Dated 11/30/26; no earlier invoice found for this customer, so Wave picks the number and the notes are blank",
+    );
     // One line per session date, like her VA's invoices.
     expect(wave.drafts[0]).toMatchObject({ customerId: "c2", invoiceDate: TODAY });
     expect(wave.drafts[0].items).toEqual(["10/27/26", "11/3/26", "11/10/26", "11/17/26"].map((d) => ({ productId: "p1", description: `${d}: 3 hrs music therapy`, quantity: 3, unitPrice: 175 })));
@@ -136,6 +138,23 @@ describe("Wave drafts", () => {
     expect(approver.asked[0].details[0]).toMatch(/one line for the period/);
     expect((hub.wave as MockWave).drafts[0].items).toHaveLength(1);
     expect((hub.wave as MockWave).drafts[0].items[0].description).toBe("Music therapy: 4 hours, Oct 25-Nov 21");
+  });
+
+  it("counts on from the last invoice number, keeping its letters and zeros", () => {
+    expect(nextNumber("CP27")).toBe("CP28");
+    expect(nextNumber("0045")).toBe("0046");
+    expect(nextNumber("1001")).toBe("1002");
+    expect(nextNumber("AO-09")).toBe("AO-10");
+    expect(nextNumber("none")).toBe("");
+  });
+
+  it("makes each draft like that customer's last invoice: next number, notes, footer, due days; on the date picked", async () => {
+    const { hub, approver } = testHub(true);
+    const past = { c2: { number: "HP41", invoiceDate: "2026-10-26", dueDate: "2026-11-25", title: "Invoice", subhead: "Music therapy groups", memo: "Thank you for your business (made up).", footer: "Made-up footer" } };
+    (hub as any).wave = new MockWave(undefined, undefined, past);
+    await createDrafts(hub, "Oct 25-Nov 21", ["Harbor P"], TODAY, "2026-11-28");
+    expect(approver.asked[0].details[0]).toMatch(/Invoice #HP42, dated 11\/28\/26, due 12\/28\/26; notes and terms copied from #HP41$/);
+    expect((hub.wave as MockWave).drafts[0]).toMatchObject({ invoiceNumber: "HP42", invoiceDate: "2026-11-28", dueDate: "2026-12-28", title: "Invoice", subhead: "Music therapy groups", memo: "Thank you for your business (made up).", footer: "Made-up footer" });
   });
 
   it("makes nothing when she says No", async () => {
@@ -164,6 +183,15 @@ describe("Wave items for Bill as", () => {
     (hub as any).wave = new MockWave(undefined, [{ id: "d1", name: "11/8/26" }, { id: "d2", name: "10/27/26" }, { id: "g", name: "Music therapy groups" }]);
     const v = await siteInvoicesView(hub, "Oct 25-Nov 21", TODAY);
     expect(v.wave.products.map((x) => x.name)).toEqual(["Music therapy groups", "10/27/26", "11/8/26"]);
+  });
+
+  it("reads a customer's newest invoice that isn't a draft", async () => {
+    let sent: any;
+    const node = (status: string, n: string) => ({ node: { status, invoiceNumber: n, invoiceDate: "2026-11-30", dueDate: "2026-12-30", title: null, subhead: null, memo: "Made-up note", footer: null } });
+    const fake = (async (_u: string, init: any) => ((sent = JSON.parse(init.body)), { ok: true, json: async () => ({ data: { business: { invoices: { edges: [node("DRAFT", "X9"), node("SENT", "X8")] } } } }) })) as any;
+    const w = new LiveWave({ token: "t", businessId: "B" }, fake);
+    expect(await w.lastInvoice("C1")).toEqual({ number: "X8", invoiceDate: "2026-11-30", dueDate: "2026-12-30", title: "", subhead: "", memo: "Made-up note", footer: "" });
+    expect(sent.variables).toEqual({ b: "B", c: "C1" });
   });
 
   it("Refresh gets an item just made in Wave, instead of the remembered list", async () => {
