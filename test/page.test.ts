@@ -16,6 +16,11 @@ describe("the page", () => {
     expect(html).toContain('if (!status.agent) return handoff({ kind: "ask", text: prompt });');
   });
 
+  it("can be added to an iPhone home screen and has a phone layout", () => {
+    expect(html).toContain('<link rel="apple-touch-icon" href="/favicon.png">');
+    expect(html).toContain("@media (max-width: 600px)");
+  });
+
   it("starts each day with no brief, keeping an earlier one folded away", () => {
     expect(html).toContain('const stale = !!p.startedAt && !today && p.state !== "running";');
     expect(html).toContain("Earlier brief, from");

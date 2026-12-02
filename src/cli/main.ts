@@ -44,6 +44,7 @@ connect.command("outlook").description("Connect your work email (Outlook, read-o
 connect.command("motion").description("Connect Motion with an API key").action(async () => (await import("./connect.js")).connectMotion());
 connect.command("wave").description("Connect Wave (draft site invoices) with an access token").action(async () => (await import("./connect.js")).connectWave());
 connect.command("gemini").description("Connect Google Gemini (free tier) for the app's own agent").action(async () => (await import("./connect.js")).connectGemini());
+connect.command("phone").description("Turn on iPhone access (Tailscale + PIN)").action(async () => (await import("./connect.js")).connectPhone());
 
 program.parseAsync().catch((e) => {
   console.error(`\n${e.message ?? e}`);

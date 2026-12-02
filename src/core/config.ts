@@ -68,6 +68,8 @@ export interface Config {
   spotify: { clientId: string };
   /** Drive times for calendar events: where the day's driving starts (HUB_DAY_START_ADDRESS, e.g. home). */
   travel: { start: string };
+  /** iPhone access through Tailscale (off until "Turn On iPhone Access" sets both). */
+  phone: { host: string; pinHash: string };
   /** The app's own working files (practice data, the brief, caches). */
   stateDir: string;
   /** Her own data (the lists): HUB_DATA_DIR, default the app's data/ folder (never uploaded). */
@@ -130,6 +132,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, root = HUB_ROOT
     },
     spotify: { clientId: e("SPOTIFY_CLIENT_ID") },
     travel: { start: e("HUB_DAY_START_ADDRESS") },
+    phone: { host: e("HUB_PHONE_HOST").toLowerCase().replace(/\.$/, ""), pinHash: e("HUB_PHONE_PIN_HASH") },
     stateDir,
     dataDir: e("HUB_DATA_DIR", path.join(root, "data")),
   };
