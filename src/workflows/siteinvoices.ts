@@ -294,6 +294,13 @@ export function setCustomer(hub: Hub, site: string, customerId: string) {
   else delete s.customerFor[site.trim().toLowerCase()];
   save(hub, s);
 }
+/** Forget the draft made for this site and period (it was removed in Wave), so it can be made again. */
+export function forgetDraft(hub: Hub, label: string, site: string) {
+  const s = load(hub);
+  if (!s.created[label]?.[site]) return;
+  s.created[label] = Object.fromEntries(Object.entries(s.created[label]).filter(([k]) => k !== site));
+  save(hub, s);
+}
 export function setProduct(hub: Hub, productId: string) {
   const s = load(hub);
   s.productId = productId || undefined;
@@ -344,6 +351,15 @@ export async function siteInvoicesView(hub: Hub, label?: string, today = todayIn
   view.wave.productId = saved.productId;
   if (view.period) view.created = saved.created[view.period.label] ?? {};
   if (hub.wave.connected()) {
+    // A draft made here and then removed in Wave (say, a test) is forgotten, so that site can be ticked again.
+    if (view.period) {
+      const label = view.period.label;
+      for (const [site, d] of Object.entries(view.created)) {
+        const there = await hub.wave.invoiceExists(d.id).catch(() => true);
+        if (!there) forgetDraft(hub, label, site);
+      }
+      view.created = load(hub).created[label] ?? {};
+    }
     try {
       [view.wave.customers, view.wave.products] = await Promise.all([hub.wave.customers(), hub.wave.products()]);
       // Named items (like "Music therapy groups") first, A to Z; the VA's old date items ("11/3/26") after them.

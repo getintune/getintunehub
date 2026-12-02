@@ -192,6 +192,11 @@ const server = http.createServer(async (req, res) => {
       (await import("../workflows/siteinvoices.js")).setCustomer(hub, String(b.site ?? ""), String(b.customerId ?? ""));
       return send(res, 200, { ok: true });
     }
+    if (p === "/api/siteinvoices/forget" && req.method === "POST") {
+      const b = await body(req);
+      (await import("../workflows/siteinvoices.js")).forgetDraft(hub, String(b.period ?? ""), String(b.site ?? ""));
+      return send(res, 200, { ok: true });
+    }
     if (p === "/api/siteinvoices/product" && req.method === "POST") {
       (await import("../workflows/siteinvoices.js")).setProduct(hub, String((await body(req)).productId ?? ""));
       return send(res, 200, { ok: true });

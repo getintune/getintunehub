@@ -157,6 +157,16 @@ describe("Wave drafts", () => {
     expect((hub.wave as MockWave).drafts[0]).toMatchObject({ invoiceNumber: "HP42", invoiceDate: "2026-11-28", dueDate: "2026-12-28", title: "Invoice", subhead: "Music therapy groups", memo: "Thank you for your business (made up).", footer: "Made-up footer" });
   });
 
+  it("forgets a draft that's no longer in Wave, so the site can be made again", async () => {
+    const { hub } = testHub(true);
+    const wave = hub.wave as MockWave;
+    await createDrafts(hub, "Oct 25-Nov 21", ["Harbor P"], TODAY);
+    expect((await siteInvoicesView(hub, "Oct 25-Nov 21", TODAY)).created["Harbor P"]).toBeTruthy();
+    wave.drafts = [];
+    expect((await siteInvoicesView(hub, "Oct 25-Nov 21", TODAY)).created["Harbor P"]).toBeUndefined();
+    expect(await createDrafts(hub, "Oct 25-Nov 21", ["Harbor P"], TODAY)).toHaveLength(1);
+  });
+
   it("makes nothing when she says No", async () => {
     const { hub, said } = testHub(false);
     expect(await createDrafts(hub, "Oct 25-Nov 21", ["Harbor P"], TODAY)).toEqual([]);

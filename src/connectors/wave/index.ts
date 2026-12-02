@@ -62,6 +62,8 @@ export interface WaveClient {
   createDraft(inv: NewWaveInvoice): Promise<WaveInvoice>;
   /** This customer's newest invoice that isn't a draft (null if none). */
   lastInvoice(customerId: string): Promise<WavePastInvoice | null>;
+  /** False when the invoice is gone from Wave (removed there). */
+  invoiceExists(id: string): Promise<boolean>;
   /** Forget remembered customers and items, so the next read gets ones just made in Wave. */
   refresh?(): void;
 }
@@ -141,6 +143,16 @@ export class LiveWave implements WaveClient {
     return n ? { number: s(n.invoiceNumber), invoiceDate: s(n.invoiceDate), dueDate: s(n.dueDate), title: s(n.title), subhead: s(n.subhead), memo: s(n.memo), footer: s(n.footer) } : null;
   }
 
+  async invoiceExists(id: string) {
+    try {
+      const d = await this.gql(`query($b: ID!, $i: ID!) { business(id: $b) { invoice(id: $i) { id } } }`, { b: this.o.businessId, i: id });
+      return !!d.business?.invoice?.id;
+    } catch (e) {
+      if (/not found|does not exist|no invoice/i.test((e as Error).message)) return false;
+      throw e;
+    }
+  }
+
   async createDraft(inv: NewWaveInvoice) {
     const d = await this.gql(
       `mutation($input: InvoiceCreateInput!) { invoiceCreate(input: $input) { didSucceed inputErrors { message path } invoice { id invoiceNumber viewUrl status } } }`,
@@ -186,6 +198,9 @@ export class MockWave implements WaveClient {
   async lastInvoice(customerId: string) {
     return this.past[customerId] ?? null;
   }
+  async invoiceExists(id: string) {
+    return this.drafts.some((d) => d.id === id);
+  }
   connected() {
     return true;
   }
@@ -227,6 +242,9 @@ export class NotConnectedWave implements WaveClient {
     return this.no();
   }
   async lastInvoice() {
+    return this.no();
+  }
+  async invoiceExists(): Promise<boolean> {
     return this.no();
   }
 }
