@@ -410,6 +410,15 @@ ${String(b.text ?? "").slice(0, 6000)}`)}` });
         return send(res, 400, { error: (e as Error).message });
       }
     }
+    if (p === "/api/tilecount" && req.method === "POST") {
+      const b = await body(req);
+      try {
+        (await import("../workflows/needs.js")).setTileCount(hub, String(b.program ?? ""), b.count === null || b.count === "" ? null : Number(b.count));
+        return send(res, 200, { ok: true });
+      } catch (e) {
+        return send(res, 400, { error: (e as Error).message });
+      }
+    }
     if (p === "/api/toanswer" && req.method === "GET") return send(res, 200, await (await import("../workflows/toanswer.js")).toAnswer(hub));
     if (p === "/api/week" && req.method === "GET") return send(res, 200, { ...readPlan(weekFile()), auto: featureOn(hub, "weeklyReset") });
     if (p === "/api/week" && req.method === "POST") {

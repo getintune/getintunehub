@@ -81,6 +81,8 @@
   .siok { color: var(--ok); font-size: 13px; }
   .chip { font-size: 12px; padding: 2px 9px; border-radius: 999px; background: var(--pill); color: var(--ink); white-space: nowrap; }
   .chip.off { color: var(--muted); }
+  .tedit { font-size: 14px; margin-left: 8px; padding: 2px 6px; border-radius: 6px; color: var(--muted); vertical-align: middle; }
+  .tedit:hover { background: var(--pill); color: var(--ink); }
   .five-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
   .five-row input[type=checkbox] { width: 22px; height: 22px; flex: none; accent-color: var(--brand); }
   .five-row .t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -1049,8 +1051,9 @@ async function loadToday() {
   $("#todaycount").textContent = urgent; $("#todaycount").hidden = !urgent;
   const longDate = new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
   const w = d.workshops[0];
-  const tile = (prog, v, label, hot) => `<button class="tile ${hot && v ? "hot" : ""}" data-prog="${prog}" type="button"><span class="v">${v}</span><span class="k">${esc(label)}</span></button>`;
-  const open = (id) => d.lists.find((l) => l.id === id)?.open ?? 0;
+  // A list's box shows the number she typed (✎), or else how many are on that list.
+  const tile = (prog, v, label, hot) => { const l = d.lists.find((x) => x.id === prog); return `<button class="tile ${hot && v ? "hot" : ""}" data-prog="${prog}" type="button"><span class="v">${v}${l && prog !== "workshop" ? `<span class="tedit" data-tile-edit="${prog}" data-label="${esc(label)}" data-now="${v}" title="Type the number yourself">✎</span>` : ""}</span><span class="k">${esc(label)}</span></button>`; };
+  const open = (id) => { const l = d.lists.find((x) => x.id === id); return l?.manual ?? l?.open ?? 0; };
   $("#today").innerHTML = `
     <div class="todayhead"><div style="flex:1;min-width:240px"><h2>Good ${new Date().getHours() < 12 ? "morning" : new Date().getHours() < 17 ? "afternoon" : "evening"}, {{FIRST}}</h2><div class="dateline">${esc(longDate)}</div></div>
       <button class="btn primary" id="plan">${status.agent ? `Plan my day with ${AGENT()}` : "Plan my day in Claude"}</button></div>
@@ -1172,7 +1175,15 @@ async function renderStartSetting() {
   el.innerHTML = `<div class="small muted" style="margin-bottom:6px">Drive times start from</div><div class="small" style="margin-bottom:6px">${r.start ? esc(r.start) : `<span class="muted">not set</span>`}</div><button class="btn small" type="button" id="cal-start-btn">${r.start ? "Change" : "Add address"}</button>`;
   $("#cal-start-btn").onclick = () => { const v = prompt("Where does your day start? (full address, e.g. 123 Main St, Denver, CO 80202)", r.start || ""); if (v !== null) saveStart(v.trim()); };
 }
-$("#today").addEventListener("click", (e) => {
+$("#today").addEventListener("click", async (e) => {
+  const t = e.target.closest("[data-tile-edit]");
+  if (t) {
+    e.stopPropagation();
+    const v = prompt(`How many ${t.dataset.label}? (Leave it empty to count your list in the Clients tab instead.)`, t.dataset.now);
+    if (v === null) return;
+    try { await api("/api/tilecount", { method: "POST", body: { program: t.dataset.tileEdit, count: v.trim() === "" ? null : Number(v.trim()) } }); loadToday(); } catch (err) { log(err.message, "t-err"); }
+    return;
+  }
   const f = e.target.closest("[data-prog]"); if (!f) return;
   curProg = f.dataset.prog; store.set("prog", curProg); $("#lstage").value = ""; showTab("lists");
 });
