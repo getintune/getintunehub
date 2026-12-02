@@ -112,3 +112,20 @@ describe("Dashboard numbers she types", () => {
     expect(() => setTileCount(hub, "nope", 1)).toThrow(/isn't one of your lists/);
   });
 });
+
+describe("Routines", () => {
+  it("starts with washing hair every 5 days, due now, then next due 5 days after it's done", async () => {
+    const { addRoutine, markRoutine, removeRoutine, routineViews } = await import("../src/workflows/routines.js");
+    const hub = hubIn();
+    const mon = at("2026-12-02T16:00:00Z");
+    expect(routineViews(hub, mon)).toEqual([{ id: "hair", name: "Wash hair", everyDays: 5, minutes: 60, next: "2026-12-02", due: true }]);
+    markRoutine(hub, "hair", mon);
+    expect(routineViews(hub, mon)[0]).toMatchObject({ next: "2026-12-07", due: false });
+    expect(routineViews(hub, at("2026-12-07T16:00:00Z"))[0].due).toBe(true);
+    addRoutine(hub, "Water plants", 3, 15);
+    expect(routineViews(hub, mon).map((r) => r.name)).toEqual(["Water plants", "Wash hair"]);
+    expect(() => addRoutine(hub, "x", 0, 15)).toThrow(/how many days/);
+    removeRoutine(hub, "hair");
+    expect(routineViews(hub, mon).map((r) => r.name)).toEqual(["Water plants"]);
+  });
+});

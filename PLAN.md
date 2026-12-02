@@ -298,3 +298,4 @@ Outlook** (the Gmail tab becomes Outlook; Gmail stays only to catch team request
   bills (they're in Hunter's Patterson Spending dashboard), content board, Instagram, Pinterest, goals, offers/links,
   brand world (not picked yet).
 - 2026-12-02: Dashboard boxes for her lists have a ✎ to type the number herself (therapy clients live in Grow): she set therapy 8, supervision 4 (`tile-counts.json` on her Mac; empty = count the list).
+- 2026-12-02: **Routines** (Motion can't repeat every N days): `src/workflows/routines.ts`, a box on Today. Starts with Wash hair, every 5 days, 1 hour. When due: Add to Motion (asks first; that day is the deadline, Motion finds the hour) or Done. Bevel can't be connected (no way for other apps to read its planned workouts); the workout box stays.
