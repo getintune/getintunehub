@@ -420,6 +420,8 @@ ${String(b.text ?? "").slice(0, 6000)}`)}` });
         if (b.action === "add") return send(res, 200, { routines: r.addRoutine(hub, String(b.name ?? ""), Number(b.everyDays), Number(b.minutes)) });
         if (b.action === "remove") return send(res, 200, { routines: r.removeRoutine(hub, id) });
         if (b.action === "done") return send(res, 200, { routines: r.markRoutine(hub, id) });
+        if (b.action === "yesterday") return send(res, 200, { routines: r.markRoutine(hub, id, new Date(), 1) });
+        if (b.action === "every") return send(res, 200, { routines: r.setEvery(hub, id, Number(b.everyDays)) });
         if (b.action === "motion") {
           const it = r.routineViews(hub).find((x) => x.id === id);
           if (!it) return send(res, 404, { error: "That routine isn't there any more." });
