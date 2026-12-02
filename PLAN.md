@@ -92,8 +92,10 @@ Owner: Marlys. Fill in as you learn it:
   findahelpline.com (in the US, call or text 988)."* Also suggest she asks her liability insurer what wording they
   recommend for an LMFT offering coaching.
 
-- **Remind her (asked 2026-11-09):** decide on iPhone access. Recommended Option 1, Tailscale (free; private link
-  between her Mac and iPhone, works anywhere) plus a PIN screen and phone layout; Option 2 is home Wi-Fi only.
+- **iPhone access: built 2026-12-02 (she chose Option 1), not set up yet.** She asked (2026-12-02) to be reminded to
+  run "Turn On iPhone Access" **after** we decide whether to add anything from Candy Kemp's Daily Dashboard (ideas:
+  1 My five for today, 2 Offers & links with Copy, 3 Brand world, 4 Ideas box with Speak, 5 monthly Goals, 6 Content
+  board, 7 Instagram/Pinterest; recommended 1, 2, 4). Once that decision is made (or built), remind her.
   Nothing built yet.
 
 ## Steps
