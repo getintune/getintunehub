@@ -35,7 +35,7 @@ export const MAX_TURNS = 12;
  * tool, the app runs it (tools that change anything ask her first through hub.approver), and the answer goes back,
  * until Gemini replies in words. Email is drafts only: there is no send tool. `use` labels the run for the meter.
  */
-export async function ask(hub: Hub, prompt: string, opts: { onMessage?: (e: AgentEvent) => void; use?: "ask" | "brief" } = {}): Promise<string> {
+export async function ask(hub: Hub, prompt: string, opts: { onMessage?: (e: AgentEvent) => void; use?: "ask" | "brief" | "week" } = {}): Promise<string> {
   if (!hub.gemini.connected()) throw new Error("The app's agent is off: add GEMINI_API_KEY to the .env file in the app's folder.");
   mkdirSync(hub.cfg.stateDir, { recursive: true });
   const tools = hubTools(hub);

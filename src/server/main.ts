@@ -245,6 +245,10 @@ const server = http.createServer(async (req, res) => {
       const b = await body(req);
       const h = await import("../workflows/handoff.js");
       if (b.kind === "plan") return send(res, 200, { prompt: await h.planPrompt(hub) });
+      if (b.kind === "week") return send(res, 200, { prompt: await (await import("../workflows/week.js")).weekHandoffPrompt(hub) });
+      if (b.kind === "dump") return send(res, 200, { prompt: `${h.askPrompt(hub, `Here's my brain dump. Sort it into: things to do (suggest which go in Motion, with a deadline if one is mentioned), appointments to book, people to follow up with, and ideas to keep. Ask me before adding anything anywhere.
+
+${String(b.text ?? "").slice(0, 6000)}`)}` });
       if (b.kind === "person") return send(res, 200, { prompt: h.personPrompt(hub, hub.lists.get(String(b.id)), b.ask ? String(b.ask) : undefined) });
       if (b.kind === "workreply") {
         const mailbox = String(b.mailbox);
@@ -366,6 +370,51 @@ const server = http.createServer(async (req, res) => {
         travelStart: !!cfg.travel.start,
         workout: todaysWorkout(hub),
       });
+    }
+    // ---- My five for today, Ideas & brain dump, To answer, Week ahead (her picks, 2026-12-02)
+    if (p === "/api/five" && req.method === "GET") {
+      const f = await import("../workflows/five.js");
+      const d = f.readFive(hub);
+      const pl = readPlan();
+      const brief = "text" in pl && pl.state === "done" && f.dayOf(new Date(pl.startedAt)) === d.date ? f.briefLines(pl.text) : [];
+      const lists = needs(hub).slice(0, 8).map((n) => `${n.title}: ${n.name}`);
+      const motion = await import("../workflows/motion.js").then((m) => m.motionToday(hub)).then((m) => [...m.overdue, ...m.scheduled].map((t) => t.name)).catch(() => [] as string[]);
+      return send(res, 200, { ...d, spots: f.SPOTS, suggestions: f.suggestions(d, [brief, lists, motion]) });
+    }
+    if (p === "/api/five" && req.method === "POST") {
+      const b = await body(req);
+      const f = await import("../workflows/five.js");
+      const id = String(b.id ?? "");
+      try {
+        const d =
+          b.action === "add" ? f.addFive(hub, String(b.text ?? "")) :
+          b.action === "tick" ? f.tickFive(hub, id, true) :
+          b.action === "untick" ? f.tickFive(hub, id, false) :
+          b.action === "remove" ? f.removeFive(hub, id) :
+          b.action === "up" || b.action === "down" ? f.moveFive(hub, id, b.action === "up" ? -1 : 1) :
+          null;
+        return d ? send(res, 200, d) : send(res, 400, { error: "Unknown action." });
+      } catch (e) {
+        return send(res, 400, { error: (e as Error).message });
+      }
+    }
+    if (p === "/api/ideas" && req.method === "GET") return send(res, 200, { ideas: (await import("../workflows/ideas.js")).readIdeas(hub) });
+    if (p === "/api/ideas" && req.method === "POST") {
+      const b = await body(req);
+      const i = await import("../workflows/ideas.js");
+      try {
+        if (b.action === "split") return send(res, 200, { items: i.splitDump(String(b.text ?? "")) });
+        if (b.action === "remove") return send(res, 200, { ideas: i.removeIdea(hub, String(b.id ?? "")) });
+        return send(res, 200, { ideas: i.addIdea(hub, String(b.text ?? "")) });
+      } catch (e) {
+        return send(res, 400, { error: (e as Error).message });
+      }
+    }
+    if (p === "/api/toanswer" && req.method === "GET") return send(res, 200, await (await import("../workflows/toanswer.js")).toAnswer(hub));
+    if (p === "/api/week" && req.method === "GET") return send(res, 200, { ...readPlan(weekFile()), auto: featureOn(hub, "weeklyReset") });
+    if (p === "/api/week" && req.method === "POST") {
+      const r = startWeek("button");
+      return "error" in r ? send(res, r.code, { error: r.error }) : send(res, 202, r);
     }
     if (p === "/api/plan" && req.method === "GET") return send(res, 200, { ...readPlan(), schedule: BRIEF, auto: featureOn(hub, "morningBrief") });
     if (p === "/api/plan/check" && req.method === "POST") {
@@ -680,7 +729,7 @@ server.listen(port, host, () => {
 });
 
 // ---- Plan my day: the last brief the agent wrote, shown on the dashboard
-interface Plan { state: "running" | "done" | "error"; startedAt: string; finishedAt?: string; text: string; steps: string[]; error?: string; trigger?: "button" | "morning"; /** Items ticked off on the Brief tab, by item key. */ done?: Record<string, boolean> }
+interface Plan { state: "running" | "done" | "error"; startedAt: string; finishedAt?: string; text: string; steps: string[]; error?: string; trigger?: "button" | "morning" | "sunday"; /** Items ticked off on the Brief tab, by item key. */ done?: Record<string, boolean> }
 
 function startPlan(trigger: "button" | "morning"): { taskId: string } | { error: string; code: number } {
   if (!hub.gemini.connected()) return { error: "The app's agent is off (no GEMINI_API_KEY): use Plan my day in Claude.", code: 400 };
@@ -769,9 +818,9 @@ if (BRIEF.at !== "off") {
   setInterval(checkBrief, 60_000);
 }
 const planFile = () => path.join(cfg.stateDir, "plan.json");
-function readPlan(): Plan | { state: "none" } {
+function readPlan(file = planFile()): Plan | { state: "none" } {
   try {
-    const p: Plan = JSON.parse(readFileSync(planFile(), "utf8"));
+    const p: Plan = JSON.parse(readFileSync(file, "utf8"));
     // A run that was going when the app closed never finished.
     if (p.state === "running" && Date.now() - Date.parse(p.startedAt) > 20 * 60_000) return { ...p, state: "error", error: "That plan didn't finish. Try again." };
     return p;
@@ -779,10 +828,56 @@ function readPlan(): Plan | { state: "none" } {
     return { state: "none" };
   }
 }
-function savePlan(p: Plan) {
+function savePlan(p: Plan, file = planFile()) {
   mkdirSync(cfg.stateDir, { recursive: true });
-  writeFileSync(planFile(), JSON.stringify(p, null, 2));
+  writeFileSync(file, JSON.stringify(p, null, 2));
 }
+
+// ---- the week ahead: the Plan my week button, or on its own on Sunday at 6 PM when she switches it on
+const weekFile = () => path.join(cfg.stateDir, "week.json");
+function startWeek(trigger: "button" | "sunday"): { taskId: string } | { error: string; code: number } {
+  if (!hub.gemini.connected()) return { error: "The app's agent is off (no GEMINI_API_KEY): use Plan my week in Claude.", code: 400 };
+  if (readPlan(weekFile()).state === "running") return { error: "Already planning your week.", code: 409 };
+  const week: Plan = { state: "running", startedAt: new Date().toISOString(), text: "", steps: [], trigger };
+  const save = () => {
+    savePlan(week, weekFile());
+    bus.emit({ type: "changed", what: "week" });
+  };
+  save();
+  return task(trigger === "sunday" ? "Week ahead (Sunday)" : "Plan my week", async () => {
+    const { describeTool, ask } = await import("../agent/run.js");
+    try {
+      const prompt = await (await import("../workflows/week.js")).weekPrompt(hub);
+      week.text = await ask(hub, prompt, {
+        use: "week",
+        onMessage: (m) => {
+          if (m.type === "wait") week.steps.push(`Gemini is busy: trying again in ${m.seconds} s…`);
+          else if (m.type === "tool") week.steps.push(describeTool(m.name, m.input));
+          else return;
+          save();
+        },
+      });
+      week.state = "done";
+    } catch (e) {
+      week.state = "error";
+      week.error = (e as Error).message;
+      throw e;
+    } finally {
+      week.finishedAt = new Date().toISOString();
+      save();
+    }
+  });
+}
+async function checkWeek() {
+  const last = readPlan(weekFile());
+  if (!featureOn(hub, "weeklyReset") || last.state === "running") return;
+  const { weekDue } = await import("../workflows/week.js");
+  if (!weekDue(new Date(), "startedAt" in last ? last.startedAt : undefined)) return;
+  const r = startWeek("sunday");
+  if (!("error" in r)) hub.say("Making your week ahead…");
+}
+setTimeout(() => void checkWeek(), 90_000);
+setInterval(() => void checkWeek(), 60_000);
 
 /** Today's drive times, for Plan my day: when to leave for each appointment with an address. */
 async function travelNote(): Promise<string> {

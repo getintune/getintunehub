@@ -15,12 +15,13 @@ export const FEATURES = {
   summaries: { label: "One-line email summaries", hint: "A short line under each email in the Gmail tab. Sends each email's text to Gemini.", default: false, env: "HUB_MAIL_SUMMARIES" },
   emailTasks: { label: "Tasks from new email", hint: "Gemini reads new Gmail and adds a task when someone asks you for something.", default: false, env: "HUB_EMAIL_TASKS" },
   morningBrief: { label: "Morning brief", hint: "Plans your day on its own at 7 AM on weekdays (about one run a day).", default: false, env: "HUB_BRIEF_TIME" },
+  weeklyReset: { label: "Week ahead on Sundays", hint: "Plans your week on its own on Sunday at 6 PM (one run a week). Shows on the Brief page.", default: false, env: "HUB_WEEKLY_RESET" },
 } as const;
 export type Feature = keyof typeof FEATURES;
 
 /** What a Claude run was for, for the cost meter. */
-export type Use = "ask" | "brief" | Exclude<Feature, "morningBrief">;
-export const USE_LABELS: Record<Use, string> = { ask: "Ask", brief: "Daily brief", summaries: "Email summaries", emailTasks: "Tasks from email" };
+export type Use = "ask" | "brief" | "week" | Exclude<Feature, "morningBrief" | "weeklyReset">;
+export const USE_LABELS: Record<Use, string> = { ask: "Ask", brief: "Daily brief", week: "Week ahead", summaries: "Email summaries", emailTasks: "Tasks from email" };
 
 const settingsFile = (hub: Hub) => path.join(hub.cfg.stateDir, "settings.json");
 const costsFile = (hub: Hub) => path.join(hub.cfg.stateDir, "claude-costs.json");

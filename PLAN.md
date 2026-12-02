@@ -289,3 +289,11 @@ Outlook** (the Gmail tab becomes Outlook; Gmail stays only to catch team request
   https://<her-mac>.ts.net to the app, which still listens on 127.0.0.1 only. Anything through Tailscale needs her
   PIN (salted hash in .env, 30-day cookie, 5 tries then 15 min wait); Tailscale Funnel (public internet) is refused.
   `src/server/phone.ts`, "Turn On iPhone Access.command", phone layout under 600px. She still needs to run it.
+- 2026-12-02: **From the dashboard comparisons (Candy Kemp's Daily Dashboard, From Distracted to Done's ADHD
+  dashboard), she picked:** My five for today (`src/workflows/five.ts`, on Today: 5 spots, suggestions from the brief,
+  Needs you and Motion, Done today, open ones carry over), Ideas & brain dump (`ideas.ts`: type or Speak, Save, Sort it
+  on her Mac, Sort in Claude; no Gemini because a dump can mention clients), To answer (`toanswer.ts`: unread mail from
+  people in marlys@ and Gmail Primary, last 2 weeks; no Grow, info@ or automatic mail), and Week ahead (`week.ts`:
+  Plan my week on the Brief page, or Sundays 6 PM when "Week ahead on Sundays" is on; off to start). Not wanted:
+  bills (they're in Hunter's Patterson Spending dashboard), content board, Instagram, Pinterest, goals, offers/links,
+  brand world (not picked yet).
