@@ -148,3 +148,20 @@ describe("Routines", () => {
     expect(routineViews(hub).find((r) => r.id === "hair")?.last).toBe("2026-12-01");
   });
 });
+
+describe("Reminders on ideas", () => {
+  it("brings an idea back on its day, first in My five's suggestions", async () => {
+    const { addIdea, dueIdeas, readIdeas, setRemind } = await import("../src/workflows/ideas.js");
+    const hub = hubIn();
+    const [idea] = addIdea(hub, "Ask Kris about a January workshop");
+    setRemind(hub, idea.id, "2026-12-11");
+    expect(dueIdeas(hub, at("2026-12-10T18:00:00Z"))).toEqual([]);
+    expect(dueIdeas(hub, at("2026-12-11T18:00:00Z")).map((i) => i.text)).toEqual(["Ask Kris about a January workshop"]);
+    expect(dueIdeas(hub, at("2026-12-13T18:00:00Z")).length).toBe(1); // still there until she deals with it
+    setRemind(hub, idea.id, null);
+    expect(readIdeas(hub)[0].remind).toBeUndefined();
+    expect(() => setRemind(hub, idea.id, "tomorrow")).toThrow(/Pick a day/);
+    const d = readFive(hub);
+    expect(suggestions(d, [["Ask Kris about a January workshop"], ["From the brief"]])[0]).toBe("Ask Kris about a January workshop");
+  });
+});
