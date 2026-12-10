@@ -2671,16 +2671,27 @@ document.addEventListener("click", (e) => {
 
 // ---- Ideas & brain dump (sorted on this Mac; "Sort in Claude" uses her own Claude app)
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let sorted = [], ideaDraft = "";
+let sorted = [], ideaDraft = "", justSaved = "", remindOpen = "";
 async function loadIdeas() {
   const box = $("#ideascard"); if (!box) return;
-  const { ideas } = await api("/api/ideas").catch(() => ({ ideas: [] }));
-  const acts = (text) => `<button class="btn small" data-to-five="${esc(text.slice(0, 200))}">To my five</button><button class="btn small" data-motion="${esc(text.slice(0, 200))}" title="Motion will fit it into your schedule">Add to Motion</button>`;
-  box.innerHTML = `<h3><span>Ideas &amp; brain dump</span></h3>
+  const { ideas, due = [], today = ymd(new Date()) } = await api("/api/ideas").catch(() => ({ ideas: [] }));
+  const short = (t) => t.split("\n")[0].slice(0, 200);
+  const acts = (text) => `<button class="btn small" data-to-five="${esc(short(text))}">To my five</button><button class="btn small" data-motion="${esc(short(text))}" title="Motion finds time for it in your schedule (it asks you first)">Schedule in Motion</button>`;
+  const dayName = (d) => new Date(`${d}T12:00:00`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+  // Quick days for a reminder: tomorrow, in 3 days, next Monday, or pick one.
+  const plus = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return ymd(d); };
+  const monday = () => { const d = new Date(); d.setDate(d.getDate() + (((8 - d.getDay()) % 7) || 7)); return ymd(d); };
+  const chooser = (id) => `<div class="row" style="gap:6px;flex-wrap:wrap;margin:6px 0 2px;flex-basis:100%"><span class="small muted">Remind me:</span><button class="btn small" data-remind="${esc(id)}" data-day="${plus(1)}">Tomorrow</button><button class="btn small" data-remind="${esc(id)}" data-day="${plus(3)}">In 3 days</button><button class="btn small" data-remind="${esc(id)}" data-day="${monday()}">Next Monday</button><input type="date" min="${plus(1)}" data-remind-pick="${esc(id)}" style="width:auto" title="Pick a day"><button class="linkbtn" data-remind-close="1">Not now</button></div>`;
+  const remindBtn = (i) => i.remind ? `<button class="btn small" data-remind-open="${esc(i.id)}" title="Change or stop the reminder">⏰ ${esc(dayName(i.remind))}</button>` : `<button class="btn small" data-remind-open="${esc(i.id)}">⏰ Remind me</button>`;
+  const ideaRow = (i) => `<div class="five-row idea"><span class="t">${esc(i.text)} <span class="small muted">${fmtWhen(i.at)}</span></span>${acts(i.text)}${remindBtn(i)}<button class="linkbtn" data-idea-rm="${esc(i.id)}" title="Delete">✕</button>${remindOpen === i.id ? chooser(i.id) + (i.remind ? `<button class="linkbtn" data-remind="${esc(i.id)}" data-day="" style="margin-left:4px">Stop reminding</button>` : "") : ""}</div>`;
+  const later = ideas.filter((i) => !due.some((d) => d.id === i.id));
+  box.innerHTML = `<h3><span>Ideas &amp; brain dump${due.length ? ` <span class="count">${due.length}</span>` : ""}</span></h3>
+    ${due.length ? `<div class="small" style="color:var(--bad);margin:0 0 2px">Reminder${due.length === 1 ? "" : "s"} for today</div>${due.map((i) => `<div class="five-row idea"><span class="t"><b>${esc(i.text)}</b>${i.remind < today ? ` <span class="small muted">(since ${esc(dayName(i.remind))})</span>` : ""}</span>${acts(i.text)}<button class="btn small" data-remind="${esc(i.id)}" data-day="${plus(1)}" title="Remind me again tomorrow">Tomorrow</button><button class="btn small" data-idea-rm="${esc(i.id)}" title="Done: take it off your ideas">Done</button></div>`).join("")}<div style="height:10px"></div>` : ""}
     <textarea id="ideatext" rows="3" placeholder="An idea, or everything on your mind. Messy is fine." style="width:100%;box-sizing:border-box">${esc(ideaDraft)}</textarea>
     <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><button class="btn small primary" data-idea="save">Save idea</button><button class="btn small" data-idea="sort" title="Splits it into separate things you can send to your five, Motion or ideas">Sort it</button>${SR ? `<button class="btn small" data-idea="speak" id="speakbtn">🎤 Speak</button>` : ""}<button class="btn small" data-idea="claude" title="Opens your Claude app to sort it with you">Sort in Claude</button></div>
-    ${sorted.length ? `<div class="small muted" style="margin:12px 0 2px">Sorted: ${sorted.length} thing${sorted.length === 1 ? "" : "s"}</div>${sorted.map((t, k) => `<div class="five-row idea"><span class="t">${esc(t)}</span>${acts(t)}<button class="btn small" data-idea-keep="${k}">Keep</button><button class="linkbtn" data-idea-drop="${k}" title="Not needed">✕</button></div>`).join("")}` : ""}
-    ${ideas.length ? `<details class="fold"><summary>Saved ideas (${ideas.length})</summary>${ideas.slice(0, 12).map((i) => `<div class="five-row idea"><span class="t">${esc(i.text)} <span class="small muted">${fmtWhen(i.at)}</span></span>${acts(i.text)}<button class="linkbtn" data-idea-rm="${esc(i.id)}" title="Delete">✕</button></div>`).join("")}</details>` : ""}`;
+    ${justSaved && ideas.some((i) => i.id === justSaved) ? `<div class="five-row idea"><span class="t small">Saved. Want a reminder, or have Motion schedule it?</span>${acts(ideas.find((i) => i.id === justSaved).text)}${chooser(justSaved)}</div>` : ""}
+    ${sorted.length ? `<div class="small muted" style="margin:12px 0 2px">Sorted: ${sorted.length} thing${sorted.length === 1 ? "" : "s"}</div>${sorted.map((t, k) => `<div class="five-row idea"><span class="t">${esc(t)}</span>${acts(t)}<button class="btn small" data-idea-keep="${k}" title="Save it as an idea (you can set a reminder)">Keep</button><button class="linkbtn" data-idea-drop="${k}" title="Not needed">✕</button></div>`).join("")}` : ""}
+    ${later.length ? `<details class="fold" ${remindOpen && later.some((i) => i.id === remindOpen) ? "open" : ""}><summary>Saved ideas (${later.length})${later.some((i) => i.remind) ? ` · ${later.filter((i) => i.remind).length} with a reminder` : ""}</summary>${later.slice(0, 15).map(ideaRow).join("")}</details>` : ""}`;
 }
 document.addEventListener("input", (e) => { if (e.target.id === "ideatext") ideaDraft = e.target.value; });
 let listening = null;
@@ -2704,7 +2715,7 @@ document.addEventListener("click", async (e) => {
         return;
       }
       if (!text) { log("Type or say something first.", "t-err"); return; }
-      if (b.dataset.idea === "save") { await api("/api/ideas", { method: "POST", body: { action: "add", text } }); ideaDraft = ""; log("Idea saved."); }
+      if (b.dataset.idea === "save") { const r = await api("/api/ideas", { method: "POST", body: { action: "add", text } }); justSaved = r.ideas[0]?.id || ""; ideaDraft = ""; log("Idea saved."); }
       if (b.dataset.idea === "sort") { sorted = (await api("/api/ideas", { method: "POST", body: { action: "split", text } })).items; ideaDraft = ""; }
       if (b.dataset.idea === "claude") return handoff({ kind: "dump", text });
     }
@@ -2779,6 +2790,24 @@ $("#saveidea")?.addEventListener("click", async () => {
   if (!t) { log("Type your idea in the box first, then press 💡 Idea.", "t-err"); $("#prompt").focus(); return; }
   try { await api("/api/ideas", { method: "POST", body: { action: "add", text: t } }); $("#prompt").value = ""; log("Idea saved (Ideas & brain dump on Today)."); loadIdeas(); } catch (e) { log(e.message, "t-err"); }
 });
+
+// ---- reminders on ideas: pick a day, and it comes back at the top of Ideas & brain dump (and in My five's suggestions)
+document.addEventListener("click", async (e) => {
+  const o = e.target.closest("[data-remind-open]"), c = e.target.closest("[data-remind-close]"), r = e.target.closest("[data-remind]");
+  if (o) { remindOpen = remindOpen === o.dataset.remindOpen ? "" : o.dataset.remindOpen; justSaved = ""; return loadIdeas(); }
+  if (c) { remindOpen = ""; justSaved = ""; return loadIdeas(); }
+  if (!r) return;
+  await setIdeaRemind(r.dataset.remind, r.dataset.day);
+});
+document.addEventListener("change", (e) => { const d = e.target.closest("[data-remind-pick]"); if (d && d.value) setIdeaRemind(d.dataset.remindPick, d.value); });
+async function setIdeaRemind(id, day) {
+  try {
+    await api("/api/ideas", { method: "POST", body: { action: "remind", id, day: day || null } });
+    log(day ? `I'll remind you on ${new Date(`${day}T12:00:00`).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}: it'll be at the top of Ideas & brain dump and in My five's suggestions.` : "Reminder stopped.");
+  } catch (err) { log(err.message, "t-err"); }
+  remindOpen = ""; justSaved = "";
+  loadIdeas(); loadFive();
+}
 </script>
 </body>
 </html>

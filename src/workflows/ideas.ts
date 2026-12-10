@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { TIME_ZONE } from "../core/config.js";
 import type { Hub } from "../hub.js";
 
 /**
@@ -12,6 +13,8 @@ export interface Idea {
   id: string;
   text: string;
   at: string;
+  /** YYYY-MM-DD to bring it back up (2026-12-10: "remind me about what I put in the brain dump"). */
+  remind?: string;
 }
 const file = (hub: Hub) => path.join(hub.cfg.stateDir, "ideas.json");
 
@@ -37,6 +40,25 @@ export function removeIdea(hub: Hub, id: string): Idea[] {
   const ideas = readIdeas(hub).filter((i) => i.id !== id);
   save(hub, ideas);
   return ideas;
+}
+
+/** Bring an idea back up on a day (or stop reminding, with null). */
+export function setRemind(hub: Hub, id: string, day: string | null): Idea[] {
+  if (day !== null && !/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Error("Pick a day for the reminder.");
+  const ideas = readIdeas(hub).map((i) => {
+    if (i.id !== id) return i;
+    const { remind: _old, ...rest } = i;
+    return day ? { ...rest, remind: day } : rest;
+  });
+  save(hub, ideas);
+  return ideas;
+}
+/** Ideas whose reminder day has come (today or earlier, her time), oldest reminder first. */
+export function dueIdeas(hub: Hub, now = new Date()): Idea[] {
+  const today = now.toLocaleDateString("en-CA", { timeZone: TIME_ZONE });
+  return readIdeas(hub)
+    .filter((i) => i.remind && i.remind <= today)
+    .sort((a, b) => a.remind!.localeCompare(b.remind!));
 }
 
 /** A brain dump, one item per line, bullet, or sentence ("call Jess. send invoice; book dentist" -> 3 items). */

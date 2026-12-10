@@ -379,7 +379,8 @@ ${String(b.text ?? "").slice(0, 6000)}`)}` });
       const brief = "text" in pl && pl.state === "done" && f.dayOf(new Date(pl.startedAt)) === d.date ? f.briefLines(pl.text) : [];
       const lists = needs(hub).slice(0, 8).map((n) => `${n.title}: ${n.name}`);
       const motion = await import("../workflows/motion.js").then((m) => m.motionToday(hub)).then((m) => [...m.overdue, ...m.scheduled].map((t) => t.name)).catch(() => [] as string[]);
-      return send(res, 200, { ...d, spots: f.SPOTS, suggestions: f.suggestions(d, [brief, lists, motion]) });
+      const reminders = (await import("../workflows/ideas.js")).dueIdeas(hub).map((x) => x.text.split("\n")[0].slice(0, 200));
+      return send(res, 200, { ...d, spots: f.SPOTS, suggestions: f.suggestions(d, [reminders, brief, lists, motion]) });
     }
     if (p === "/api/five" && req.method === "POST") {
       const b = await body(req);
@@ -398,13 +399,17 @@ ${String(b.text ?? "").slice(0, 6000)}`)}` });
         return send(res, 400, { error: (e as Error).message });
       }
     }
-    if (p === "/api/ideas" && req.method === "GET") return send(res, 200, { ideas: (await import("../workflows/ideas.js")).readIdeas(hub) });
+    if (p === "/api/ideas" && req.method === "GET") {
+      const i = await import("../workflows/ideas.js");
+      return send(res, 200, { ideas: i.readIdeas(hub), due: i.dueIdeas(hub), today: new Date().toLocaleDateString("en-CA", { timeZone: TIME_ZONE }) });
+    }
     if (p === "/api/ideas" && req.method === "POST") {
       const b = await body(req);
       const i = await import("../workflows/ideas.js");
       try {
         if (b.action === "split") return send(res, 200, { items: i.splitDump(String(b.text ?? "")) });
         if (b.action === "remove") return send(res, 200, { ideas: i.removeIdea(hub, String(b.id ?? "")) });
+        if (b.action === "remind") return send(res, 200, { ideas: i.setRemind(hub, String(b.id ?? ""), b.day ? String(b.day) : null) });
         return send(res, 200, { ideas: i.addIdea(hub, String(b.text ?? "")) });
       } catch (e) {
         return send(res, 400, { error: (e as Error).message });
